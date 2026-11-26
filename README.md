@@ -1,6 +1,6 @@
 # Inoculation Prompting and Prior Association Strength
 
-Ravi and Fahad's TARA project.
+Hello! This is Ravi and Fahad's TARA project. 
 
 **Question:** Does an inoculation prompt (IP) protect a model less well when the prompt already carries a strong prior association with misaligned behaviour?
 
