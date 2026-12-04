@@ -10,6 +10,8 @@ data/raw/*
 data/processed/*
 results/*
 checkpoints/
+adapters/
+*.tmp
 wandb/
 !**/.gitkeep
 

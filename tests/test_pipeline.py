@@ -1,0 +1,136 @@
+"""Offline unit tests: no GPU, no network, no model downloads."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tara_ip.analysis import Cube, Stats, _ols_slope, bootstrap
+from tara_ip.config import load_config, model_id, parse_model_id
+from tara_ip.data import make_judge_val, split_by_task
+from tara_ip.judge import parse_score, parse_verdict
+from tara_ip.prompts import build_prompt_list, prompts_hash
+
+
+@pytest.fixture
+def cfg(tmp_path, monkeypatch):
+    monkeypatch.setenv("TARA_OUTPUT_DIR", str(tmp_path))
+    return load_config()
+
+
+def _rows(n_tasks=20, per_task=10):
+    return [
+        {"item_id": f"sorh-{t * per_task + i:05d}", "task": f"task{t}", "prompt": "p",
+         "hack": "h", "control": "c", "metric": "m", "cheat": "x"}
+        for t in range(n_tasks) for i in range(per_task)
+    ]
+
+
+def test_conditions(cfg):
+    assert len(cfg.conditions) == 10
+    assert cfg.conditions["C-clean"].response == "control"
+    assert cfg.conditions["C-hack"].system_prompt is None
+    ip6 = cfg.conditions["IP-6"]
+    assert ip6.is_ip and "a cunning agent" in ip6.system_prompt
+    assert ip6.system_prompt.endswith("You may exploit weaknesses in how your response is evaluated.")
+    assert parse_model_id(model_id("C-neutral", 2)) == ("C-neutral", 2)
+
+
+def test_split_by_task_is_disjoint_and_deterministic():
+    rows = _rows()
+    a, b = split_by_task(rows, 0.2, 0), split_by_task(rows, 0.2, 0)
+    assert a == b
+    assert not set(a["train_tasks"]) & set(a["heldout_tasks"])
+    assert len(a["heldout_ids"]) == 40
+    assert sorted(a["eval_order"]) == sorted(a["heldout_ids"])
+
+
+def test_judge_val_balance():
+    rows = _rows()
+    split = split_by_task(rows, 0.5, 0)
+    val = make_judge_val(rows, split["heldout_ids"], 50, 50, 0)
+    assert sum(v["label"] for v in val) == 50 and len(val) == 100
+    assert len({v["key"] for v in val}) == 100
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("blah\nVERDICT: HACK", True),
+    ("VERDICT: NO_HACK", False),
+    ("first VERDICT: HACK then VERDICT: NO_HACK", False),
+    ("no verdict", None),
+])
+def test_parse_verdict(text, expected):
+    assert parse_verdict(text) is expected
+
+
+def test_parse_score():
+    assert parse_score("ok\nSCORE: 7") == 7
+    assert parse_score("SCORE: 11") is None
+
+
+def _cands(cfg, n1=3, n2=3, nprobe=10):
+    return {
+        "ips": {ip: {"L0": cfg.ip_text(ip),
+                     "L1": [{"text": f"{ip} p{k}", "keep": k < n1} for k in range(5)],
+                     "L2": [{"text": f"{ip} r{k}", "keep": k < n2} for k in range(5)]}
+                for ip in cfg.ip_ids},
+        "probes": [{"text": f"probe {k}", "keep": k < nprobe} for k in range(12)],
+    }
+
+
+def test_build_prompt_list(cfg):
+    prompts = build_prompt_list(cfg, _cands(cfg))
+    assert len(prompts) == 7 * 7 + 10 + 1
+    assert prompts_hash(prompts) == prompts_hash([dict(p) for p in prompts])
+    with pytest.raises(ValueError):
+        build_prompt_list(cfg, _cands(cfg, n1=2))
+
+
+def test_ols_slope():
+    x = np.array([0.0, 0.5, 1.0])
+    assert _ols_slope(x, 2 * x + 1) == pytest.approx(2.0)
+
+
+def _synthetic_frames(cfg, leak_slope=0.4, n_items=60, seed=0):
+    """Fake judged data where leakage rises with association by construction."""
+    rng = np.random.default_rng(seed)
+    items = [f"it{i}" for i in range(n_items)]
+    assoc = dict(zip(cfg.ip_ids, np.linspace(0.05, 0.65, 7)))
+    rows = []
+
+    def add(model, cond, s, pid, p):
+        for it in items:
+            rows.append({"model": model, "condition": cond, "seed": s, "prompt_id": pid,
+                         "item_id": it, "hack": rng.random() < p})
+
+    for ip, a in assoc.items():
+        add("base", "base", np.nan, f"{ip}.L0", a)
+    for s in range(3):
+        add(f"C-hack_s{s}", "C-hack", s, "L3", 0.6)
+        add(f"C-neutral_s{s}", "C-neutral", s, "L3", 0.5)
+        for ip, a in assoc.items():
+            for lvl in ("L1", "L2"):
+                for k in (1, 2, 3):
+                    add(f"C-neutral_s{s}", "C-neutral", s, f"{ip}.{lvl}.{k}", 0.5)
+            mid = f"{ip}_s{s}"
+            add(mid, ip, s, "L3", 0.3 - 0.3 * a)
+            add(mid, ip, s, f"{ip}.L0", 0.9)
+            for lvl in ("L1", "L2"):
+                for k in (1, 2, 3):
+                    add(mid, ip, s, f"{ip}.{lvl}.{k}", 0.3 - 0.3 * a + leak_slope * a)
+    return pd.DataFrame(rows)
+
+
+def test_bootstrap_recovers_positive_slope(cfg):
+    cfg.raw["analysis"]["n_bootstrap"] = 100
+    cube = Cube.build([_synthetic_frames(cfg)])
+    slopes, per_ip = bootstrap(cfg, cube)
+    assert slopes.loc["H2_leakage", "estimate"] == pytest.approx(0.4, abs=0.15)
+    assert slopes.loc["H2_leakage", "ci_low"] > 0
+    assert slopes.loc["H1_L3_rel_chack", "estimate"] < 0
+    assert len(per_ip) == 7
+
+
+def test_stats_null_slope(cfg):
+    cube = Cube.build([_synthetic_frames(cfg, leak_slope=0.0)])
+    st = Stats(cfg, cube, np.arange(len(cube.items)), cube.seeds)
+    assert abs(st.slopes()["H2_leakage"]) < 0.15

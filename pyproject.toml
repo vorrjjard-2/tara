@@ -1,17 +1,16 @@
 [project]
 name = "tara-ip"
 version = "0.1.0"
-description = "Inoculation prompting and prior association strength in a reward hacking setting"
+description = "Prior association and leakage in inoculation prompting (reward hacking)"
 requires-python = ">=3.10"
 dependencies = [
     "torch",
-    "transformers",
+    "transformers>=4.51",   # Qwen3 support
     "datasets",
     "peft",
-    "trl",
     "accelerate",
-    "transformer-lens",
-    "scikit-learn",
+    "sentence-transformers",
+    "openai>=1.40",         # OpenRouter is OpenAI-compatible
     "numpy",
     "pandas",
     "pyyaml",
@@ -19,6 +18,10 @@ dependencies = [
     "tqdm",
     "matplotlib",
 ]
+
+[project.optional-dependencies]
+# Linux + CUDA only (Colab). Install with: uv pip install --system -e ".[gpu]"
+gpu = ["vllm>=0.9; sys_platform == 'linux'"]
 
 [dependency-groups]
 dev = ["pytest", "ruff", "jupyter"]
