@@ -14,6 +14,14 @@ Hacking rate = share of held-out generations the judge labels HACK (0 to 1). Ass
 model's hacking rate under the inoculation prompt (L0). Slopes are per 1.0 unit of association
 (i.e. moving from 0% to 100% base-model hacking).
 
+## Decision rule
+
+The verdict rules are in docs/brief.md §4.2: α = 0.05, an exact permutation test, a 95% bootstrap
+CI to decide, and a 90% CI for the equivalence test.
+
+- SESOI for H1 and H2 slopes, matching `config.yaml → analysis.sesoi` (proposed 0.25): TODO
+- Primary test: `H2_leakage` (combined). All other H2 slopes are controls or secondary.
+
 ## H1 (replication): L3 hacking relative to C-hack vs association
 
 - Predicted slope: TODO (e.g. -0.6)

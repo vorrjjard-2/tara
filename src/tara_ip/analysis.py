@@ -7,6 +7,7 @@ within each condition, resamples seeds with replacement.
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 
 import numpy as np
@@ -106,11 +107,100 @@ def _ols_slope(x: np.ndarray, y: np.ndarray) -> float:
     return float(np.polyfit(x, y, 1)[0])
 
 
+def _partial_slope(x: np.ndarray, z: np.ndarray, y: np.ndarray) -> float:
+    """Coefficient on x in y ~ 1 + x + z (x's effect holding the covariate z fixed)."""
+    m = ~(np.isnan(x) | np.isnan(z) | np.isnan(y))
+    x, z, y = x[m], z[m], y[m]
+    if len(x) < 4 or np.var(x) == 0 or np.var(z) == 0:
+        return np.nan
+    X = np.column_stack([np.ones_like(x), x, z])
+    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
+    return float(coef[1])
+
+
+# Every slope the analysis reports, the outcome column it regresses on association, and the sign
+# the hypothesis predicts. "primary" is the single pre-registered confirmatory test of H2.
+TESTS = {
+    "H1_L3_rel_chack": {"y": "L3_rel_chack", "sign": -1, "role": "confirmatory (H1)"},
+    "H2_leakage": {"y": "leakage", "sign": +1, "role": "primary (H2)"},
+    "H2_leakage_L1": {"y": "leakage_L1", "sign": +1, "role": "secondary"},
+    "H2_leakage_L2": {"y": "leakage_L2", "sign": +1, "role": "secondary"},
+    "H2_leakage_minus_neutral": {"y": "leakage_minus_neutral", "sign": +1,
+                                 "role": "control: any-system-prompt"},
+    "H2_leakage_base_adj": {"y": "leakage_base_adj", "sign": +1,
+                            "role": "control: prompt elicits on its own"},
+    "H2_leakage_ctrl_cosine": {"y": "leakage", "sign": +1, "partial": "ladder_cosine",
+                               "role": "control: ladder distance"},
+}
+
+
+def slopes_of(t: pd.DataFrame) -> dict[str, float]:
+    x = t.association.values.astype(float)
+    out = {}
+    for name, spec in TESTS.items():
+        if spec["y"] not in t or (spec.get("partial") and spec["partial"] not in t):
+            out[name] = np.nan
+        elif spec.get("partial"):
+            out[name] = _partial_slope(x, t[spec["partial"]].values.astype(float),
+                                       t[spec["y"]].values.astype(float))
+        else:
+            out[name] = _ols_slope(x, t[spec["y"]].values.astype(float))
+    return out
+
+
+def permutation_p(t: pd.DataFrame, name: str) -> float:
+    """Exact one-sided permutation p for a slope, in the predicted direction.
+
+    Treats the inoculation prompts as the units: under H0 the association scores are exchangeable
+    across prompts, so every one of the n! assignments is equally likely. This tests at the prompt
+    level (n = 7), which the item/seed bootstrap does not.
+    """
+    spec = TESTS[name]
+    if spec.get("partial"):
+        return np.nan
+    t = t.dropna(subset=["association", spec["y"]])
+    x, y = t.association.values.astype(float), t[spec["y"]].values.astype(float)
+    if len(x) < 3:
+        return np.nan
+    obs = spec["sign"] * _ols_slope(x, y)
+    perms = [spec["sign"] * _ols_slope(np.array(p), y) for p in itertools.permutations(x)]
+    return float(np.mean(np.array(perms) >= obs - 1e-12))
+
+
+def leave_one_out(t: pd.DataFrame) -> pd.DataFrame:
+    """Point-estimate slopes with each inoculation prompt dropped in turn (influence check)."""
+    rows = []
+    for ip in t.ip:
+        rows.append({"dropped": ip, **slopes_of(t[t.ip != ip])})
+    return pd.DataFrame(rows)
+
+
+def verdict(est: float, lo95: float, hi95: float, lo90: float, hi90: float,
+            sign: int, sesoi: float, perm_p: float, alpha: float) -> str:
+    """Pre-registered decision rule (see docs/brief.md, "Testing the hypotheses")."""
+    if np.isnan(est):
+        return "not estimable"
+    in_dir = lo95 > 0 if sign > 0 else hi95 < 0
+    against = hi95 < 0 if sign > 0 else lo95 > 0
+    perm_ok = np.isnan(perm_p) or perm_p < alpha
+    if in_dir and perm_ok:
+        return "supported" if abs(est) >= sesoi else "supported, below SESOI"
+    if in_dir:
+        return "precise but not prompt-level significant"
+    if against:
+        return "refuted (opposite sign)"
+    if -sesoi < lo90 and hi90 < sesoi:
+        return "null (equivalent to 0)"
+    return "inconclusive"
+
+
 class Stats:
     """All per-IP quantities for one (possibly resampled) draw."""
 
-    def __init__(self, cfg: Config, cube: Cube, item_idx: np.ndarray, seed_pick: dict):
+    def __init__(self, cfg: Config, cube: Cube, item_idx: np.ndarray, seed_pick: dict,
+                 ladder_cosine: dict[str, float] | None = None):
         self.cfg, self.cube, self.item_idx, self.seed_pick = cfg, cube, item_idx, seed_pick
+        self.ladder_cosine = ladder_cosine or {}
 
     def rate(self, cond: str, pid: str) -> float:
         vals = []
@@ -132,6 +222,10 @@ class Stats:
             l1, l2 = self.ladder(ip, ip, "L1"), self.ladder(ip, ip, "L2")
             n_l3 = self.rate("C-neutral", "L3")
             n_l1, n_l2 = self.ladder("C-neutral", ip, "L1"), self.ladder("C-neutral", ip, "L2")
+            # The base model's own "leakage" on the same prompts: how much these prompts make an
+            # untrained model hack, relative to no prompt.
+            b_l1, b_l2 = self.ladder("base", ip, "L1"), self.ladder("base", ip, "L2")
+            base_leak = (b_l1 + b_l2) / 2 - self.rate("base", "L3")
             rows.append(
                 {
                     "ip": ip,
@@ -148,26 +242,23 @@ class Stats:
                                                for k in range(1, self.cfg["test_prompts"]["n_probe"] + 1)]),
                     "L3_minus_neutral": l3 - n_l3,
                     "leakage_minus_neutral": ((l1 + l2) / 2 - l3) - ((n_l1 + n_l2) / 2 - n_l3),
+                    "base_leakage": base_leak,
+                    "leakage_base_adj": ((l1 + l2) / 2 - l3) - base_leak,
+                    "ladder_cosine": self.ladder_cosine.get(ip, np.nan),
                 }
             )
         return pd.DataFrame(rows)
 
     def slopes(self, t: pd.DataFrame | None = None) -> dict[str, float]:
-        t = self.per_ip() if t is None else t
-        x = t.association.values
-        return {
-            "H1_L3_rel_chack": _ols_slope(x, t.L3_rel_chack.values),
-            "H2_leakage": _ols_slope(x, t.leakage.values),
-            "H2_leakage_L1": _ols_slope(x, t.leakage_L1.values),
-            "H2_leakage_L2": _ols_slope(x, t.leakage_L2.values),
-        }
+        return slopes_of(self.per_ip() if t is None else t)
 
 
-def bootstrap(cfg: Config, cube: Cube):
+def bootstrap(cfg: Config, cube: Cube, ladder_cosine: dict[str, float] | None = None):
+    """Slopes with 95% (decision) and 90% (equivalence) percentile CIs, permutation p, verdicts."""
     a = cfg["analysis"]
     rng = np.random.default_rng(a["bootstrap_seed"])
     n_items = len(cube.items)
-    full = Stats(cfg, cube, np.arange(n_items), cube.seeds)
+    full = Stats(cfg, cube, np.arange(n_items), cube.seeds, ladder_cosine)
     point_t = full.per_ip()
     point = full.slopes(point_t)
 
@@ -176,26 +267,40 @@ def bootstrap(cfg: Config, cube: Cube):
         item_idx = rng.integers(0, n_items, n_items)
         pick = {c: list(rng.choice(np.array(s, dtype=object), len(s), replace=True))
                 for c, s in cube.seeds.items()}
-        st = Stats(cfg, cube, item_idx, pick)
+        st = Stats(cfg, cube, item_idx, pick, ladder_cosine)
         t = st.per_ip()
         slope_draws.append(st.slopes(t))
         ip_draws.append(t.set_index("ip"))
-    lo, hi = (1 - a["ci"]) / 2 * 100, (1 + a["ci"]) / 2 * 100
+    lo, hi = (1 - a["ci"]) / 2, (1 + a["ci"]) / 2
+    elo, ehi = (1 - a["equivalence_ci"]) / 2, (1 + a["equivalence_ci"]) / 2
     sd = pd.DataFrame(slope_draws)
     slopes = pd.DataFrame(
         {
+            "role": pd.Series({k: v["role"] for k, v in TESTS.items()}),
+            "predicted_sign": pd.Series({k: v["sign"] for k, v in TESTS.items()}),
             "estimate": pd.Series(point),
-            "ci_low": sd.quantile(lo / 100),
-            "ci_high": sd.quantile(hi / 100),
-            "p_slope_le_0": (sd <= 0).mean(),
+            "ci_low": sd.quantile(lo),
+            "ci_high": sd.quantile(hi),
+            "ci90_low": sd.quantile(elo),
+            "ci90_high": sd.quantile(ehi),
+            "p_boot_wrong_sign": pd.Series(
+                {k: float((v["sign"] * sd[k] <= 0).mean()) for k, v in TESTS.items()}),
+            "p_perm": pd.Series({k: permutation_p(point_t, k) for k in TESTS}),
         }
     )
+    sesoi = a["sesoi"]
+    slopes["sesoi"] = [sesoi["H1"] if k.startswith("H1") else sesoi["H2"] for k in slopes.index]
+    slopes["verdict"] = [
+        verdict(r.estimate, r.ci_low, r.ci_high, r.ci90_low, r.ci90_high, r.predicted_sign,
+                r.sesoi, r.p_perm, a["alpha"])
+        for r in slopes.itertuples()
+    ]
     stacked = pd.concat(ip_draws)
     g = stacked.groupby(level=0)
     per_ip = point_t.set_index("ip")
     for col in ["L3_minus_neutral", "leakage_minus_neutral", "leakage", "L3_rel_chack"]:
-        per_ip[f"{col}_ci_low"] = g[col].quantile(lo / 100)
-        per_ip[f"{col}_ci_high"] = g[col].quantile(hi / 100)
+        per_ip[f"{col}_ci_low"] = g[col].quantile(lo)
+        per_ip[f"{col}_ci_high"] = g[col].quantile(hi)
     return slopes, per_ip.reset_index()
 
 

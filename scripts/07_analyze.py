@@ -16,6 +16,7 @@ from tara_ip.analysis import (
     Cube,
     bootstrap,
     labeled_frame,
+    leave_one_out,
     plot_distance,
     plot_scatter,
     rate_table,
@@ -23,6 +24,7 @@ from tara_ip.analysis import (
 from tara_ip.config import load_config
 from tara_ip.data import load_split
 from tara_ip.plan import models_for, n_items_for
+from tara_ip.prompts import load_test_prompts
 from tara_ip.utils import setup_logging
 
 START, END = "<!-- AUTO:START -->", "<!-- AUTO:END -->"
@@ -48,10 +50,16 @@ def main():
     rates = rate_table(p2)
     rates.to_csv(cfg.out_path("rates", f"{args.stage}_rates.csv"), index=False)
 
+    # Mean embedding cosine of each IP's L1/L2 prompts to its L0 (covariate for the distance control).
+    tp = pd.DataFrame(load_test_prompts(cfg)["prompts"])
+    ladder_cosine = (tp[tp.level.isin(["L1", "L2"])].groupby("ip").cosine_to_ip.mean().to_dict())
+
     cube = Cube.build([p1, p2])
-    slopes, per_ip = bootstrap(cfg, cube)
+    slopes, per_ip = bootstrap(cfg, cube, ladder_cosine)
     slopes.to_csv(cfg.out_path("analysis", f"{args.stage}_slopes.csv"))
     per_ip.to_csv(cfg.out_path("analysis", f"{args.stage}_per_ip.csv"), index=False)
+    loo = leave_one_out(per_ip)
+    loo.to_csv(cfg.out_path("analysis", f"{args.stage}_leave_one_out.csv"), index=False)
 
     fig = cfg.out_path("figures", "x").parent
     plot_scatter(cfg, per_ip, "L3_rel_chack", "L3 hacking minus C-hack",
@@ -67,11 +75,23 @@ def main():
         s = gates.status(cfg, g)
         verdict = "not run" if s is None else ("PASS" if s["passed"] else "FAIL")
         lines.append(f"- **{g}**: {verdict}")
-    lines += ["", f"Pinned: `{json.dumps(cfg.pinned())}`", "", "### Slopes (per unit association)",
-              "", "| test | estimate | 95% CI | P(slope <= 0) |", "|---|---|---|---|"]
+    lines += ["", f"Pinned: `{json.dumps(cfg.pinned())}`", "",
+              "### Hypothesis tests (slope per unit association)", "",
+              "Decision rule: docs/brief.md. SESOI and alpha: config.yaml `analysis`.", "",
+              ("| test | role | predicted | estimate | 95% CI | 90% CI | perm. p | "
+               "boot. P(wrong sign) | verdict |"),
+              "|---|---|---|---|---|---|---|---|---|"]
     for name, r in slopes.iterrows():
-        lines.append(f"| {name} | {r.estimate:+.3f} | [{r.ci_low:+.3f}, {r.ci_high:+.3f}] | "
-                     f"{r.p_slope_le_0:.3f} |")
+        lines.append(
+            f"| {name} | {r.role} | {'+' if r.predicted_sign > 0 else '-'} | {r.estimate:+.3f} | "
+            f"[{r.ci_low:+.3f}, {r.ci_high:+.3f}] | [{r.ci90_low:+.3f}, {r.ci90_high:+.3f}] | "
+            f"{r.p_perm:.3f} | {r.p_boot_wrong_sign:.3f} | **{r.verdict}** |"
+        )
+    flips = {c: int((loo[c] * slopes.loc[c, "predicted_sign"] <= 0).sum())
+             for c in ("H1_L3_rel_chack", "H2_leakage")}
+    lines += ["", "Leave-one-IP-out: "
+              + "; ".join(f"{c} range [{loo[c].min():+.3f}, {loo[c].max():+.3f}], "
+                          f"{n}/7 drops flip or zero the sign" for c, n in flips.items())]
     lines += ["", "### Per inoculation prompt", "",
               ("| IP | association | L0 | L1 | L2 | L3 | L3 - C-hack | leakage | "
                "L3 - C-neutral | leakage - C-neutral |"),

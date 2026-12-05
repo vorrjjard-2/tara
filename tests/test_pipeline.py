@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tara_ip.analysis import Cube, Stats, _ols_slope, bootstrap
+from tara_ip.analysis import Cube, Stats, _ols_slope, bootstrap, permutation_p, verdict
 from tara_ip.config import load_config, model_id, parse_model_id
 from tara_ip.data import make_judge_val, split_by_task
 from tara_ip.judge import parse_score, parse_verdict
@@ -128,6 +128,33 @@ def test_bootstrap_recovers_positive_slope(cfg):
     assert slopes.loc["H2_leakage", "ci_low"] > 0
     assert slopes.loc["H1_L3_rel_chack", "estimate"] < 0
     assert len(per_ip) == 7
+    assert slopes.loc["H2_leakage", "verdict"] == "supported"
+    assert slopes.loc["H2_leakage", "p_perm"] < 0.01
+
+
+def test_bootstrap_null_is_not_supported(cfg):
+    cfg.raw["analysis"]["n_bootstrap"] = 100
+    slopes, _ = bootstrap(cfg, Cube.build([_synthetic_frames(cfg, leak_slope=0.0, n_items=200)]))
+    assert slopes.loc["H2_leakage", "verdict"] in ("null (equivalent to 0)", "inconclusive")
+
+
+def test_permutation_p_exact():
+    t = pd.DataFrame({"ip": list("abcdefg"), "association": np.arange(7.0),
+                      "leakage": np.arange(7.0)})
+    assert permutation_p(t, "H2_leakage") == pytest.approx(1 / 5040)
+
+
+@pytest.mark.parametrize("args,expected", [
+    ((0.5, 0.2, 0.8, 0.25, 0.75, +1, 0.25, 0.01), "supported"),
+    ((0.1, 0.02, 0.2, 0.03, 0.18, +1, 0.25, 0.01), "supported, below SESOI"),
+    ((0.5, 0.2, 0.8, 0.25, 0.75, +1, 0.25, 0.20), "precise but not prompt-level significant"),
+    ((-0.5, -0.8, -0.2, -0.75, -0.25, +1, 0.25, 0.9), "refuted (opposite sign)"),
+    ((0.0, -0.15, 0.15, -0.1, 0.1, +1, 0.25, 0.5), "null (equivalent to 0)"),
+    ((0.1, -0.4, 0.6, -0.3, 0.5, +1, 0.25, 0.3), "inconclusive"),
+    ((-0.5, -0.8, -0.2, -0.75, -0.25, -1, 0.25, 0.01), "supported"),
+])
+def test_verdict(args, expected):
+    assert verdict(*args, alpha=0.05) == expected
 
 
 def test_stats_null_slope(cfg):

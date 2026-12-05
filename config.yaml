@@ -136,7 +136,13 @@ gates:
 
 analysis:
   n_bootstrap: 2000
-  ci: 0.95
+  ci: 0.95              # decision interval (two-sided, alpha = 0.05)
+  equivalence_ci: 0.90  # TOST-style interval for declaring a null (two one-sided tests at 0.05)
+  alpha: 0.05           # for the exact prompt-level permutation test
+  # Smallest effect size of interest, in slope units (change in rate per 1.0 of association).
+  # 0.25 = a 5 pp difference across a 20 pp association spread. Fix in predictions.md before
+  # training; never change after.
+  sesoi: {H1: 0.25, H2: 0.25}
   bootstrap_seed: 0
 
 phase3:

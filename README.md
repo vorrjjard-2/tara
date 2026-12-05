@@ -1,6 +1,6 @@
 # Prior association and leakage in inoculation prompting
 
-Hello! This is Ravi and Fahad's TARA project. Background and mentor feedback: [docs/brief.md](docs/brief.md).
+Hello! This is Ravi and Fahad's TARA project. The idea, hypotheses and why it matters: [docs/brief.md](docs/brief.md). Design, assumptions and threats: [docs/experiment.md](docs/experiment.md). **Running it: [docs/runbook.md](docs/runbook.md).**
 
 Inoculation prompting (IP) adds an instruction to misbehave to the system prompt during
 fine-tuning, then removes it at test time. Prompts that more strongly elicit the bad behaviour from
