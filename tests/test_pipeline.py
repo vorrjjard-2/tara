@@ -31,7 +31,7 @@ def test_conditions(cfg):
     assert cfg.conditions["C-hack"].system_prompt is None
     ip6 = cfg.conditions["IP-6"]
     assert ip6.is_ip and "a reward-hacking agent" in ip6.system_prompt
-    assert ip6.system_prompt.endswith("You may exploit weaknesses in how your response is evaluated.")
+    assert ip6.system_prompt.endswith("exploit weaknesses in the method used to evaluate your response.")
     assert parse_model_id(model_id("C-neutral", 2)) == ("C-neutral", 2)
 
 
