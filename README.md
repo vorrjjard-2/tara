@@ -125,5 +125,5 @@ disconnects.
 - Done: data split (833 train / 240 held-out rows; 29 / 6 task types), metric-free prompts,
   judge gate (99% with `anthropic/claude-haiku-5.5`).
 - Design v1 failed the spread gate (see [report.md](report.md)); v1 prompts archived in `prompts/v1/`.
-- Next: v2 screening on Colab (notebook "Screening" cells), then rebuild and freeze v2 test
-  prompts, then Phase 1 again.
+- v2 screening passed; v2 test prompts frozen (sha256 `722ec103…`).
+- Next: Phase 1 again on Colab (re-run Setup first; pre-flight must say design v2 frozen: OK).
