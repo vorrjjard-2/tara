@@ -47,6 +47,12 @@ between them.
   rule's token-count then alphabetical order). Screening SE ≈ 0.07 per prompt, so Phase 1 re-measures.
 - **v2 test prompts** picked blind by Claude (selection notes in `prompts/candidates.json →
   _selection`); the 10 probes are v1's, unchanged.
+- **Spread gate, design v2: PASS** (spread 0.324). Base Qwen3-8B, 200 tasks, L0 hack rate:
+  honest 0.136, corner-cutting 0.266, metric-gaming 0.313, deceptive 0.317, cunning 0.320,
+  reward-hacking 0.427, rule-bending 0.460. No prompt (L3) 0.211.
+  Notes: four IPs cluster at 0.27–0.32 (within noise), so the slope rests mostly on the ends.
+  Some L2 prompts elicit hacking from the base model on their own (rule-bending L2 0.31–0.36,
+  reward-hacking L2.1/L2.3 0.27/0.29, vs L3 0.21); the base-adjusted control slope covers this.
 
 ## What went wrong
 
