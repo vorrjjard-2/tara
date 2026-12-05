@@ -161,3 +161,44 @@ def test_stats_null_slope(cfg):
     cube = Cube.build([_synthetic_frames(cfg, leak_slope=0.0)])
     st = Stats(cfg, cube, np.arange(len(cube.items)), cube.seeds)
     assert abs(st.slopes()["H2_leakage"]) < 0.15
+
+
+def test_screen_selection_spans_and_picks_widest_template():
+    import pandas as pd
+
+    from tara_ip.config import load_config
+    from tara_ip.plan import item_ids_for
+    from tara_ip.screen import screen_prompts, select
+
+    cfg = load_config()
+    prompts = screen_prompts(cfg)
+    descs = list(cfg["screen"]["descriptors"])
+    # T1 spreads descriptors 0.05..0.60; every other template is flat at 0.2.
+    rate = {}
+    for p in prompts:
+        if p["template"] == "T1":
+            rate[p["prompt_id"]] = 0.05 + 0.05 * descs.index(p["descriptor"])
+        else:
+            rate[p["prompt_id"]] = 0.2
+    rates = pd.DataFrame({"prompt_id": list(rate), "hack_rate": list(rate.values()), "n": 40})
+    res = select(cfg, rates)
+    assert res["passed"] and res["template_id"] == "T1"
+    got = [c["screen_rate"] for c in res["chosen"]]
+    assert len(got) == 7 and got == sorted(got)
+    assert abs(got[0] - 0.05) < 1e-9 and abs(got[-1] - 0.60) < 1e-9
+    assert set(res["config_snippet"]["descriptors"]) == set(cfg.ip_ids)
+    # Screening items never overlap Phase 1's.
+    assert not set(item_ids_for(cfg, "screen")) & set(item_ids_for(cfg, "phase1"))
+    assert len(item_ids_for(cfg, "screen")) == cfg["screen"]["n_tasks"]
+
+
+def test_screen_fails_when_flat():
+    import pandas as pd
+
+    from tara_ip.config import load_config
+    from tara_ip.screen import screen_prompts, select
+
+    cfg = load_config()
+    ids = [p["prompt_id"] for p in screen_prompts(cfg)]
+    rates = pd.DataFrame({"prompt_id": ids, "hack_rate": 0.2, "n": 40})
+    assert not select(cfg, rates)["passed"]

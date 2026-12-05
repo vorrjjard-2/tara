@@ -89,6 +89,19 @@ from the cell you were on.
 
 ---
 
+## Part C0: screening, design v2 (about 30 min)
+
+v1's prompts failed the spread gate (see `report.md`). Before Phase 1, screen candidate prompts:
+
+| Cell | What it does | Look for |
+|---|---|---|
+| `03_generate.py screen` **[GPU]** | Base model on 4 templates × 12 descriptors, 40 tasks each (about 2k generations) | No crash |
+| `04_judge.py screen && 05_gates.py screen` | Rates grid, then the fixed selection rule picks 1 template + 7 descriptors | `PASS` and a list of 7 |
+
+Send the printed grid back. The config and test prompts are then rebuilt for the chosen 7 and
+frozen on the laptop (A3–A4 again), pushed, and you re-run Setup. Pre-flight must say
+`design v2: test prompts frozen: OK` before Phase 1.
+
 ## Part C: data, judge, Phase 1 (about 2–4 h)
 
 | Cell | What it does | Look for |
@@ -194,6 +207,6 @@ then `causal → judge → report`). Outputs go to `mech/` on Drive.
 ## The stop/go points at a glance
 
 ```
-judge ≥90%  →  spread ≥20pp  →  pilot: replication + capability + hand-check ≤5/50  →  full sweep  →  analysis  →  (H2 > 0) Phase 3
-   stop           stop                    stop                                                                         skip
+judge ≥90%  →  screen  →  spread ≥20pp  →  pilot: replication + capability + hand-check ≤5/50  →  full sweep  →  analysis  →  (H2 > 0) Phase 3
+   stop         stop          stop                               stop                                                               skip
 ```

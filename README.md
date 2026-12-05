@@ -123,5 +123,7 @@ disconnects.
 ## Status
 
 - Done: data split (833 train / 240 held-out rows; 29 / 6 task types), metric-free prompts,
-  judge gate (99% with `anthropic/claude-haiku-5.5`), test prompts picked and frozen (60 prompts).
-- Next: run the Colab notebook ([docs/runbook.md](docs/runbook.md), Part B onwards).
+  judge gate (99% with `anthropic/claude-haiku-5.5`).
+- Design v1 failed the spread gate (see [report.md](report.md)); v1 prompts archived in `prompts/v1/`.
+- Next: v2 screening on Colab (notebook "Screening" cells), then rebuild and freeze v2 test
+  prompts, then Phase 1 again.

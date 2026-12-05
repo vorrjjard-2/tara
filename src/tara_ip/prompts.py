@@ -213,6 +213,7 @@ def freeze(cfg: Config) -> dict:
 
     frozen = {
         "frozen_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "design_version": cfg.raw.get("design_version") or "v1",
         "sha256": prompts_hash(prompts),
         "template": cfg["inoculation"]["template"],
         "descriptors": cfg["inoculation"]["descriptors"],
@@ -235,6 +236,10 @@ def load_test_prompts(cfg: Config) -> dict:
     tp = read_json(path)
     if prompts_hash(tp["prompts"]) != tp["sha256"]:
         raise RuntimeError("test_prompts.json was edited after freezing (hash mismatch)")
+    want = cfg.raw.get("design_version") or "v1"
+    if tp.get("design_version", "v1") != want or tp["template"] != cfg["inoculation"]["template"]:
+        raise RuntimeError(f"test_prompts.json is from design {tp.get('design_version', 'v1')}, "
+                           f"config is {want}: re-run 02_test_prompts.py for this design")
     return tp
 
 

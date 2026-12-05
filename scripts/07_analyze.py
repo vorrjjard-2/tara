@@ -22,8 +22,7 @@ from tara_ip.analysis import (
     rate_table,
 )
 from tara_ip.config import load_config
-from tara_ip.data import load_split
-from tara_ip.plan import models_for, n_items_for
+from tara_ip.plan import gen_phase_dir, item_ids_for, models_for
 from tara_ip.prompts import load_test_prompts
 from tara_ip.utils import setup_logging
 
@@ -42,8 +41,8 @@ def main():
     setup_logging()
     cfg = load_config(args.config)
 
-    items = set(load_split(cfg)["eval_order"][: n_items_for(cfg, args.stage)])
-    p1 = labeled_frame(cfg, "phase1")
+    items = set(item_ids_for(cfg, args.stage))
+    p1 = labeled_frame(cfg, gen_phase_dir("phase1", cfg))
     p1 = p1[p1.item_id.isin(items)]
     p2 = labeled_frame(cfg, "phase2")
     p2 = p2[p2.item_id.isin(items) & p2.model.isin(models_for(cfg, args.stage))]
