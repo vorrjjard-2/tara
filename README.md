@@ -115,6 +115,9 @@ disconnects.
   seed-1 models.
 - **Capability check:** the generator rewrites each held-out prompt without its metric, once, and
   the result is committed in `data/heldout_no_metric.jsonl`. Spot-check it by hand before Phase 2.
+- **Weights & Biases (optional):** with `WANDB_API_KEY` set, training runs, gate outcomes and the
+  final analysis (slopes, per-IP tables, figures) are mirrored to W&B project `tara-ip`. Drive stays
+  the source of truth; W&B failures never stop the pipeline.
 - **transformers 4.x and 5.x** both work (warmup is passed as explicit steps).
 
 ## Status

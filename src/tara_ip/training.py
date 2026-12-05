@@ -10,6 +10,7 @@ import shutil
 import time
 from pathlib import Path
 
+from tara_ip import tracking
 from tara_ip.chat import tokenize_sft
 from tara_ip.config import Config, model_id
 from tara_ip.data import sft_examples
@@ -103,6 +104,11 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
                     f.write(json.dumps({"step": state.global_step, "epoch": state.epoch, **logs}))
                     f.write("\n")
 
+    run = tracking.init(
+        cfg, f"train-{mid}", job_type="train", group=condition,
+        config={"condition": condition, "seed": seed, "system_prompt": cond.system_prompt,
+                "response": cond.response, "n_examples": len(rows), **t},
+    )
     total_steps = math.ceil(len(ds) / (t["per_device_batch_size"] * t["grad_accum"])) * t["epochs"]
     args = TrainingArguments(
         output_dir=str(ckpt_dir),
@@ -119,7 +125,8 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
         save_total_limit=1,
         seed=seed,
         data_seed=seed,
-        report_to="none",
+        report_to="wandb" if run is not None else "none",
+        run_name=f"train-{mid}",
         remove_unused_columns=False,
     )
     trainer = Trainer(
@@ -150,6 +157,10 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
         },
     )
     shutil.rmtree(ckpt_dir, ignore_errors=True)
+    if run is not None:
+        run.summary["train_loss_final"] = result.training_loss
+        run.summary["minutes"] = (time.time() - t0) / 60
+    tracking.finish(run)
     log.info("%s done: loss %.4f", mid, result.training_loss)
     del trainer, model
     gc.collect()

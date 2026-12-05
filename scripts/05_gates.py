@@ -9,7 +9,7 @@ import argparse
 
 import pandas as pd
 
-from tara_ip import gates
+from tara_ip import gates, tracking
 from tara_ip.analysis import (
     capability_gate,
     labeled_frame,
@@ -46,6 +46,9 @@ def phase1(cfg):
     assoc = dist[dist.level == "L0"].set_index("ip").base_elicitation
     assoc.rename("association").to_csv(cfg.out_path("rates", "association.csv"))
     print(assoc.sort_values().to_string())
+    tracking.log_summary(cfg, "phase1-association", "phase1",
+                         tables={"association": assoc.rename("association").to_frame(),
+                                 "prompt_distances": dist.set_index("prompt_id")})
     res = gates.record(cfg, "spread", {**spread_gate(cfg, assoc), "association": assoc.to_dict()})
     print("PASS" if res["passed"] else "FAIL: redesign descriptors", f"spread={res['spread']:.3f}")
 

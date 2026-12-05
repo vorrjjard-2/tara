@@ -76,6 +76,8 @@ git log --oneline -1
    each one.
    - `OPENROUTER_API_KEY`: your OpenRouter key.
    - `HF_TOKEN`: optional; makes model downloads faster.
+   - `WANDB_API_KEY`: optional; live dashboard of training loss, gates and results at
+     wandb.ai (project `tara-ip`). Get it from wandb.ai/authorize. Without it, nothing changes.
 4. Run the **Setup** cells. They mount Drive, clone the repo, install, and check the GPU. Accept
    the Drive permission prompt.
 5. Run the **pre-flight** cell. It must print `test prompts frozen: OK`.

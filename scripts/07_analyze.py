@@ -11,7 +11,7 @@ import re
 
 import pandas as pd
 
-from tara_ip import gates
+from tara_ip import gates, tracking
 from tara_ip.analysis import (
     Cube,
     bootstrap,
@@ -120,6 +120,13 @@ def main():
     else:
         text += "\n\n" + block + "\n"
     rp.write_text(text)
+    tracking.log_summary(
+        cfg, f"analysis-{args.stage}", "analysis",
+        summary={f"{n}/{c}": slopes.loc[n, c] for n in slopes.index
+                 for c in ("estimate", "ci_low", "ci_high", "p_perm", "verdict")},
+        tables={"slopes": slopes, "per_ip": per_ip.set_index("ip"), "leave_one_out": loo},
+        images=sorted(fig.glob(f"{args.stage}_*.png")),
+    )
     print(slopes.to_string())
 
 

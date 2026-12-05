@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from tara_ip import tracking
 from tara_ip.config import Config
 from tara_ip.utils import read_json, write_json
 
@@ -18,6 +19,7 @@ def record(cfg: Config, name: str, result: dict) -> dict:
     result = {**result, "recorded_at": dt.datetime.now(dt.timezone.utc).isoformat(),
               **cfg.pinned()}
     write_json(gate_path(cfg, name), result)
+    tracking.log_summary(cfg, f"gate-{name}", "gate", summary=result)
     return result
 
 

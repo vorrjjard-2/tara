@@ -27,6 +27,14 @@ models:
   # Local, deterministic embedding model for prompt-distance (cosine similarity).
   embedding: sentence-transformers/all-mpnet-base-v2
 
+# Optional live dashboard (wandb.ai). Active only when WANDB_API_KEY is set; Drive stays the
+# source of truth. Bump run_prefix if you ever restart the whole experiment from scratch.
+wandb:
+  enabled: true
+  project: tara-ip
+  entity: null        # your W&B team/user; null = your default
+  run_prefix: v1
+
 openrouter:
   base_url: https://openrouter.ai/api/v1
   max_concurrency: 32
