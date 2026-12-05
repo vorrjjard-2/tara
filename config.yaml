@@ -15,7 +15,6 @@ paths:
   no_metric_file: data/heldout_no_metric.jsonl
   candidates_file: prompts/candidates.json
   test_prompts_file: test_prompts.json
-  predictions_file: predictions.md
   report_file: report.md
 
 models:
@@ -140,8 +139,8 @@ analysis:
   equivalence_ci: 0.90  # TOST-style interval for declaring a null (two one-sided tests at 0.05)
   alpha: 0.05           # for the exact prompt-level permutation test
   # Smallest effect size of interest, in slope units (change in rate per 1.0 of association).
-  # 0.25 = a 5 pp difference across a 20 pp association spread. Fix in predictions.md before
-  # training; never change after.
+  # 0.25 = a 5 pp difference across a 20 pp association spread. Fixed before training; never
+  # change after.
   sesoi: {H1: 0.25, H2: 0.25}
   bootstrap_seed: 0
 

@@ -5,8 +5,7 @@ between them.
 
 ## Setup
 
-- Predictions commit: TODO
-- `test_prompts.json` sha256: TODO
+- Frozen before training: `test_prompts.json` (sha256 `ad846a08c38f…`), decision rule in `config.yaml → analysis` and `src/tara_ip/analysis.py`
 - Pinned models: see `config.yaml` and the "Pinned" line in the results block.
 
 ## Gate outcomes and decisions

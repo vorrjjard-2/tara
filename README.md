@@ -41,7 +41,6 @@ Run in this order. Each step resumes and skips finished work; gates block later 
 | 3 | `scripts/03_generate.py phase1` | ✓ | base-model generations, 60 prompts × 200 tasks |
 | 4 | `scripts/04_judge.py phase1` | | hack labels |
 | 5 | `scripts/05_gates.py phase1` | | `association.csv`, `prompt_distances.csv`, **spread gate** (≥ 20 pp) |
-| — | write and commit `predictions.md` | | training refuses while it contains "TODO" |
 | 6 | `scripts/06_train.py pilot` | ✓ | 10 adapters (seed 0) |
 | 3/4 | `03_generate.py pilot`, `capability-pilot`; `04_judge.py` same stages | ✓ / | pilot labels and quality scores |
 | 4 | `scripts/04_judge.py pilot --estimate` | | judge cost projection for the full sweep |
@@ -56,7 +55,7 @@ and the same per-request sampling seeds. Nothing from the pilot is regenerated.
 
 [notebooks/colab_runner.ipynb](notebooks/colab_runner.ipynb) is the Colab runner. Open it from GitHub in Colab (File → Open notebook →
 GitHub). It mounts Drive, reads `OPENROUTER_API_KEY` from Colab secrets, installs, checks the
-pre-registration, then runs every step in order.
+that the test prompts are frozen, then runs every step in order.
 
 ## Analysis
 
@@ -72,7 +71,6 @@ pre-registration, then runs every step in order.
 
 ```
 config.yaml           all model IDs, seeds, hyperparameters
-predictions.md        pre-registration (fill before training)
 test_prompts.json     frozen leakage ladder (written by step 2)
 report.md             hand-written notes + auto results block
 prompts/candidates.json  generator proposals, hand-filtered
@@ -122,6 +120,5 @@ disconnects.
 ## Status
 
 - Done: data split (833 train / 240 held-out rows; 29 / 6 task types), metric-free prompts,
-  judge gate (99% with `anthropic/claude-haiku-5.5`), test-prompt candidates generated.
-- To do before Colab: hand-filter `prompts/candidates.json`, `02_test_prompts.py freeze`, fill in
-  `predictions.md`, commit and push.
+  judge gate (99% with `anthropic/claude-haiku-5.5`), test prompts picked and frozen (60 prompts).
+- Next: run the Colab notebook ([docs/runbook.md](docs/runbook.md), Part B onwards).

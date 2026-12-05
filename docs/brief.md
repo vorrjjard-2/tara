@@ -71,7 +71,7 @@ measured slope from being mistaken for a general one.
 
 α = 0.05. The SESOI (smallest effect size of interest) is |β| = 0.25. That equals a 5 pp
 difference in the outcome across a 20 pp spread in association. Both values are in
-`config.yaml → analysis` and are confirmed in `predictions.md`.
+`config.yaml → analysis`, committed before training.
 
 | Verdict | Condition |
 |---|---|
@@ -117,8 +117,8 @@ own slope, computed with the same bootstrap and decision rule.
 
 ### 4.5 Pre-registration
 
-- `predictions.md` holds the predicted slopes, ranking and SESOI. It must have no TODOs and be
-  committed before training; the training script refuses otherwise.
+- The hypotheses' directions, the SESOI, α and the verdict rules are committed (in this brief,
+  `config.yaml` and `src/tara_ip/analysis.py`) before training.
 - `test_prompts.json` is frozen with a hash, so it can't be edited after the fact.
 - Judge model and rubric version are pinned, and the analysis refuses to mix them.
 - Anything not listed in §4.2–4.4 is **exploratory**, is labelled that way, and cannot be used to

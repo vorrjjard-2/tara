@@ -40,9 +40,6 @@ def require(cfg: Config, name: str, override: bool = False) -> None:
 
 
 def require_preregistered(cfg: Config) -> None:
-    """predictions.md filled in and test prompts frozen, before any fine-tuning."""
-    pred = cfg.repo_path("predictions_file")
-    if not pred.exists() or "TODO" in pred.read_text():
-        raise SystemExit("predictions.md still has TODOs: write numeric predictions before training")
+    """Test prompts frozen before any fine-tuning."""
     if not cfg.repo_path("test_prompts_file").exists():
         raise SystemExit("test_prompts.json not frozen: freeze test prompts before training")

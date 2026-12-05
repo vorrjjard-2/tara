@@ -4,7 +4,7 @@
     python scripts/06_train.py full                      # remaining seeds (needs pilot gates)
     python scripts/06_train.py full --conditions IP-3 --seeds 1
 
-Refuses to start until predictions.md is filled in, test prompts are frozen, and the spread gate
+Refuses to start until test prompts are frozen and the spread gate
 has passed. The full sweep additionally needs the replication gate.
 """
 

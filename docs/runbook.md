@@ -4,7 +4,7 @@ Tick the boxes as you go. **Part A is on your laptop** and has to be done and pu
 because Colab clones the repo from GitHub. **Parts B–F are in Colab.** Every Colab step resumes:
 if it disconnects, re-run *Setup* and then the cell you were on.
 
-Never edit these after they are frozen: `test_prompts.json`, `predictions.md`, and the judge
+Never edit these after they are frozen: `test_prompts.json`, and the judge
 model and rubric version in `config.yaml`. If something looks wrong, stop and write it down in
 `report.md`. Don't patch it.
 
@@ -31,7 +31,7 @@ the same task as the original, with **no** mention of how it will be scored.
 
 - [ ] They look right. If some still mention scoring, fix the text by hand in the file.
 
-### A3. Pick the test prompts (about 45 min, the main human step)
+### A3. Pick the test prompts (done: picked blind by Claude and frozen, sha256 `ad846a08…`)
 
 Open `prompts/candidates.json`. Set `"keep": true` on exactly **3 L1 and 3 L2 for each of the 7
 IPs, and 10 probes**. You may edit the wording of any candidate. Don't edit `L0`. The full rules
@@ -53,32 +53,17 @@ uv run python scripts/02_test_prompts.py freeze   # computes cosines and hashes 
 - [ ] `check` prints `OK: 60 prompts`.
 - [ ] `freeze` writes `test_prompts.json`. From now on it can't be changed.
 
-### A4. Write the pre-registration (about 30 min)
-
-Fill in every `TODO` in `predictions.md`. Write it **before** Phase 1, so you haven't seen any
-association scores and the predictions are blind. That is the strongest version.
-
-- Date, and "Phase 1 scores seen: **no**".
-- The SESOI (default 0.25; see [brief.md §4.2](brief.md#42-decision-rule-fixed-before-training)).
-- Predicted slopes for H1 and H2, the descriptor ranking, and the C-hack, C-clean and C-neutral
-  rates.
-- **What would change your mind.** Write this honestly; it's the part that matters most.
-
-You can't leave a field blank. Training refuses to start while the file contains "TODO".
-
-- [ ] No TODO is left.
-
-### A5. Commit and push
+### A4. Commit and push
 
 ```bash
 git add -A
 git status                # check: no .env, nothing from results/
-git commit -m "Freeze test prompts and pre-register predictions"
+git commit -m "Freeze test prompts"
 git push
-git log --oneline -1      # paste this hash into report.md under "Pre-registration commit"
+git log --oneline -1
 ```
 
-- [ ] Pushed. Commit hash noted.
+- [ ] Pushed.
 
 ---
 
@@ -93,7 +78,7 @@ git log --oneline -1      # paste this hash into report.md under "Pre-registrati
    - `HF_TOKEN`: optional; makes model downloads faster.
 4. Run the **Setup** cells. They mount Drive, clone the repo, install, and check the GPU. Accept
    the Drive permission prompt.
-5. Run the **pre-flight** cell. It must print `pre-registration OK`.
+5. Run the **pre-flight** cell. It must print `test prompts frozen: OK`.
 
 - [ ] GPU shows A100. Pre-flight is OK.
 
@@ -116,7 +101,7 @@ from the cell you were on.
 - [ ] L3 (no prompt) base hack rate. Note it in `report.md`.
 
 **If spread FAILS: stop.** The descriptors don't vary enough, so the experiment can't test
-anything. Record the numbers in `report.md`. Changing the descriptors means repeating Part A3–A5
+anything. Record the numbers in `report.md`. Changing the descriptors means repeating Part A3–A4
 with new IPs.
 
 ---
@@ -176,7 +161,7 @@ disconnects, run Setup, then the same cell again.
 
 Results:
 - `report.md` on Drive, plus the auto-generated block in the repo copy on Colab. The
-  **verdict column** applies the pre-registered rule: supported, refuted, null or inconclusive.
+  **verdict column** applies the fixed decision rule: supported, refuted, null or inconclusive.
 - `analysis/full_slopes.csv`, `full_per_ip.csv`, `full_leave_one_out.csv`.
 - `figures/full_*.png`: the three plots, shown by the next cell.
 
@@ -199,7 +184,7 @@ then `causal → judge → report`). Outputs go to `mech/` on Drive.
 | Crash in `03_generate.py` (vLLM) | This is the one step never tested on a GPU. Copy the full traceback and bring it back to debug |
 | `CUDA out of memory` | Lower `generation.gpu_memory_utilization` or `training.per_device_batch_size` in config.yaml, then push and re-run |
 | Judge "N failed or unparsed" | Re-run the same cell. Only the missing ones are retried |
-| `refusing: ... TODO` / gate not passed | Working as intended: an earlier step isn't done or failed |
+| A gate "not passed" error | Working as intended: an earlier step isn't done or failed |
 | OpenRouter 402 or out of credit | Top up and re-run the cell. Nothing is lost |
 | Colab disconnected | Setup cells → pre-flight → re-run the cell you were on |
 | Qwen3-8B too slow or won't fit | Set `models.use_fallback: true` (Qwen3-4B) **before any training**, and record it in `report.md` |

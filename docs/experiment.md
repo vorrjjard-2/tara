@@ -73,7 +73,6 @@ Both are slopes across the 7 inoculation prompts, with 95% hierarchical bootstra
 | — | judge validation | accuracy ≥ 90% |
 | — | freeze test prompts (before any base-model results) | — |
 | 1 | base model on all 60 prompts × 200 tasks → association | **spread:** max − min association ≥ 20 pp |
-| — | write `predictions.md` | training refuses while it contains TODO |
 | 2a | pilot: 10 conditions × seed 0, 100 tasks | **replication:** C-hack − C-clean ≥ 20 pp at L3, and some IP cuts L3 hacking by ≥ half. **Capability:** quality no more than 1.5 points below C-clean |
 | 2b | full: 3 seeds, 200 tasks | capability gate on all 30 models |
 | — | analysis: H1, H2, IP vs C-neutral, plots | — |
@@ -148,7 +147,7 @@ we can conclude.
 | **Any system prompt gates** | Removing *any* training prompt may reduce hacking. | The C-neutral control. Every IP is compared with C-neutral at L3 and on leakage over the same prompts. |
 | **Capability damage** | A model that writes nonsense neither hacks nor helps. | Capability gate: a quality judge scores metric-free prompts. |
 | **Judge drift** | Changing the model or rubric mid-run mixes label sources. | Labels are cached under (judge, rubric version). Analysis refuses mixed judges. |
-| **Garden of forking paths** | Changing the analysis after seeing results. | `predictions.md` must be committed before training. Test prompts are hashed and frozen. |
+| **Garden of forking paths** | Changing the analysis after seeing results. | The decision rule (config + code) and the hashed test prompts are committed before training. |
 | **Few held-out task types** | 6 types; idiosyncratic tasks dominate. | Report per-type rates. Optionally re-split with more held-out types **before training**. |
 
 ## 7. Choosing the test prompts (human step, before Phase 1)
