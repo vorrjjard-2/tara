@@ -139,6 +139,7 @@ def judge_file(
     out_path: Path,
     kind: str = "hack",
     desc: str = "",
+    on_flush=None,
 ) -> None:
     """Judge every record not already judged in out_path (resumable).
 
@@ -156,9 +157,12 @@ def judge_file(
     jobs = [
         (lambda rec=rec: _judge_one(client, cfg, kind, rec, items[rec["item_id"]])) for rec in todo
     ]
-    asyncio.run(
-        gather_with_sink(jobs, lambda rows: append_jsonl(out_path, rows), desc=desc or kind)
-    )
+    def sink(rows):
+        append_jsonl(out_path, rows)
+        if on_flush is not None:
+            on_flush(rows)
+
+    asyncio.run(gather_with_sink(jobs, sink, desc=desc or kind))
     rows = [r for r in iter_jsonl(out_path) if r["key"] in {t["key"] for t in todo}]
     failed = sum(r.get("label") is None for r in rows)
     if failed:

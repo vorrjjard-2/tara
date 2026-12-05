@@ -87,6 +87,35 @@ class OpenRouter:
         raise AssertionError("unreachable")
 
 
+def key_info(cfg: Config) -> dict:
+    """Credit status of the API key (GET /auth/key): usage, limit, limit_remaining, ... in USD.
+
+    Returns {} on any failure; this is monitoring only.
+    """
+    import json
+    import urllib.request
+
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    key = os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        return {}
+    req = urllib.request.Request(
+        cfg["openrouter"]["base_url"].rstrip("/") + "/auth/key",
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.load(r).get("data") or {}
+    except Exception as e:  # noqa: BLE001
+        log.warning("openrouter credit check failed: %s", e)
+        return {}
+    # Keep numeric fields only (never the key or its label).
+    return {k: float(v) for k, v in data.items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
 async def gather_with_sink(
     jobs: Sequence[Callable[[], Awaitable[dict]]],
     sink: Callable[[list[dict]], None],

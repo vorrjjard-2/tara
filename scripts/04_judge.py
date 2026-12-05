@@ -7,14 +7,16 @@
 """
 
 import argparse
+import time
 
 import pandas as pd
 
-from tara_ip import gates
+from tara_ip import gates, tracking
 from tara_ip.config import load_config, parse_model_id
 from tara_ip.data import load_rows, load_split, no_metric_path
 from tara_ip.generation import gen_path
 from tara_ip.judge import judge_file
+from tara_ip.openrouter import key_info
 from tara_ip.plan import STAGES, gen_phase_dir, models_for, n_items_for
 from tara_ip.prompts import prompts_for_model
 from tara_ip.utils import iter_jsonl, log, read_jsonl, setup_logging
@@ -39,6 +41,44 @@ def estimate(cfg, phase: str):
     print(f"projected full Phase 2: {total} judge calls ~ ${total * per_call:.0f}")
 
 
+class CreditMonitor:
+    """Logs judge spend for this run and the OpenRouter key's credit balance to W&B."""
+
+    def __init__(self, cfg, stage: str, every_s: float = 60.0):
+        self.cfg, self.every_s = cfg, every_s
+        self.run = tracking.init(cfg, f"judge-{stage}", job_type="judge")
+        self.calls = self.failed = 0
+        self.cost = 0.0
+        self.last_check = 0.0
+        self.check_credit(force=True)
+
+    def check_credit(self, force: bool = False) -> None:
+        if self.run is None or (not force and time.time() - self.last_check < self.every_s):
+            return
+        self.last_check = time.time()
+        info = key_info(self.cfg)
+        if info:
+            self.run.log({f"openrouter/{k}": v for k, v in info.items()})
+
+    def __call__(self, rows: list[dict]) -> None:
+        if self.run is None:
+            return
+        self.calls += len(rows)
+        self.failed += sum(r.get("label") is None for r in rows)
+        self.cost += sum(r.get("cost") or 0.0 for r in rows)
+        self.run.log({
+            "judge/calls": self.calls,
+            "judge/failed": self.failed,
+            "judge/cost_usd": self.cost,
+            "judge/cost_per_call": self.cost / self.calls,
+        })
+        self.check_credit()
+
+    def close(self) -> None:
+        self.check_credit(force=True)
+        tracking.finish(self.run)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", choices=STAGES)
@@ -59,6 +99,7 @@ def main():
     if kind == "quality":
         for r in read_jsonl(no_metric_path(cfg)):
             items[r["item_id"]]["prompt_no_metric"] = r["prompt_no_metric"]
+    monitor = CreditMonitor(cfg, args.stage)
     allowed = set(load_split(cfg)["eval_order"][: n_items_for(cfg, args.stage)])
     for mid in models_for(cfg, args.stage, args.conditions):
         gp = gen_path(cfg, phase, mid)
@@ -69,7 +110,8 @@ def main():
         # Pilot judges only the pilot subset even if more generations exist.
         recs = [r for r in recs if r["item_id"] in allowed]
         judge_file(cfg, recs, items, cfg.out_path("judgments", phase, f"{mid}.jsonl"),
-                   kind=kind, desc=mid)
+                   kind=kind, desc=mid, on_flush=monitor)
+    monitor.close()
 
 
 if __name__ == "__main__":
