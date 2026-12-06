@@ -76,6 +76,8 @@ git log --oneline -1
    each one.
    - `OPENROUTER_API_KEY`: your OpenRouter key.
    - `HF_TOKEN`: optional; makes model downloads faster.
+   - `OPENROUTER_API_KEY_2`: optional backup key (e.g. a second account's). When the first key
+     runs out of credit, the judge switches to it automatically and carries on.
    - `WANDB_API_KEY`: optional; live dashboard of training loss, gates and results at
      wandb.ai (project `tara-ip`). Get it from wandb.ai/authorize. Without it, nothing changes.
 4. Run the **Setup** cells. They mount Drive, clone the repo, install, and check the GPU. Accept
@@ -200,7 +202,7 @@ then `causal → judge → report`). Outputs go to `mech/` on Drive.
 | `CUDA out of memory` | Lower `generation.gpu_memory_utilization` or `training.per_device_batch_size` in config.yaml, then push and re-run |
 | Judge "N failed or unparsed" | Re-run the same cell. Only the missing ones are retried |
 | A gate "not passed" error | Working as intended: an earlier step isn't done or failed |
-| OpenRouter 402 or out of credit | Top up and re-run the cell. Nothing is lost |
+| OpenRouter 402 or out of credit | With `OPENROUTER_API_KEY_2` set, the judge switches keys by itself. If both are out: top up, re-run the cell. Nothing is lost |
 | Colab disconnected | Setup cells → pre-flight → re-run the cell you were on |
 | Qwen3-8B too slow or won't fit | Set `models.use_fallback: true` (Qwen3-4B) **before any training**, and record it in `report.md` |
 

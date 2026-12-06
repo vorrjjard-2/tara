@@ -17,6 +17,23 @@ from tqdm.asyncio import tqdm_asyncio
 from tara_ip.config import Config
 from tara_ip.utils import log
 
+# Keys are tried in this order. When one runs out of credit (HTTP 402) the client moves to the
+# next, so a long judge run continues on a second key. Same pinned model either way.
+KEY_VARS = ("OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2")
+# A key with less than this many USD left is skipped at start-up.
+MIN_REMAINING_USD = 0.50
+
+
+def api_keys() -> list[str]:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    return [k for k in (os.environ.get(v) for v in KEY_VARS) if k]
+
+
+def _is_out_of_credit(e: Exception) -> bool:
+    return getattr(e, "status_code", None) == 402 or "insufficient credits" in str(e).lower()
+
 
 @dataclass
 class Completion:
@@ -34,11 +51,15 @@ class OpenRouter:
         from openai import AsyncOpenAI
 
         load_dotenv()
-        key = os.environ.get("OPENROUTER_API_KEY")
-        if not key:
+        keys = api_keys()
+        if not keys:
             raise RuntimeError("OPENROUTER_API_KEY not set (see .env.example)")
         o = cfg["openrouter"]
-        self.client = AsyncOpenAI(base_url=o["base_url"], api_key=key, timeout=o["timeout_s"])
+        self.clients = [AsyncOpenAI(base_url=o["base_url"], api_key=k, timeout=o["timeout_s"])
+                        for k in keys]
+        self.active = active_key_index(cfg)
+        if self.active > 0:
+            log.warning("key 1 is out of credit; using key %d", self.active + 1)
         self.sem = asyncio.Semaphore(o["max_concurrency"])
         self.max_retries = o["max_retries"]
         self.provider = (
@@ -58,9 +79,11 @@ class OpenRouter:
         if self.provider:
             extra["provider"] = self.provider
         async with self.sem:
-            for attempt in range(self.max_retries + 1):
+            attempt = 0
+            while True:
+                idx = self.active
                 try:
-                    r = await self.client.chat.completions.create(
+                    r = await self.clients[idx].chat.completions.create(
                         model=model,
                         messages=messages,
                         temperature=temperature,
@@ -79,28 +102,45 @@ class OpenRouter:
                         cost=getattr(u, "cost", None),
                     )
                 except Exception as e:
+                    if _is_out_of_credit(e):
+                        if idx + 1 < len(self.clients):
+                            if self.active == idx:  # first request to notice switches the key
+                                self.active = idx + 1
+                                log.warning("key %d out of credit; switching to key %d",
+                                            idx + 1, idx + 2)
+                            continue
+                        raise RuntimeError("all OpenRouter keys are out of credit; top up and "
+                                           "re-run (finished work is kept)") from e
                     if attempt == self.max_retries:
                         raise
+                    attempt += 1
                     wait = min(60, 2**attempt) + random.random()
                     log.warning("openrouter %s failed (%s); retry in %.1fs", model, e, wait)
                     await asyncio.sleep(wait)
-        raise AssertionError("unreachable")
 
 
-def key_info(cfg: Config) -> dict:
-    """Credit status of the API key (GET /auth/key): usage, limit, limit_remaining, ... in USD.
+def active_key_index(cfg: Config) -> int:
+    """First key with credit left (a key with no limit counts as having credit)."""
+    keys = api_keys()
+    for i in range(len(keys)):
+        rem = key_info(cfg, i).get("limit_remaining")
+        if rem is None or rem >= MIN_REMAINING_USD:
+            return i
+    return len(keys) - 1
+
+
+def key_info(cfg: Config, index: int = 0) -> dict:
+    """Credit status of one API key (GET /auth/key): usage, limit, limit_remaining, ... in USD.
 
     Returns {} on any failure; this is monitoring only.
     """
     import json
     import urllib.request
 
-    from dotenv import load_dotenv
-
-    load_dotenv()
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if not key:
+    keys = api_keys()
+    if index >= len(keys):
         return {}
+    key = keys[index]
     req = urllib.request.Request(
         cfg["openrouter"]["base_url"].rstrip("/") + "/auth/key",
         headers={"Authorization": f"Bearer {key}"},

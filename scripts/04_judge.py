@@ -17,7 +17,7 @@ from tara_ip.config import load_config, parse_model_id
 from tara_ip.data import load_rows, no_metric_path
 from tara_ip.generation import gen_path
 from tara_ip.judge import judge_file
-from tara_ip.openrouter import key_info
+from tara_ip.openrouter import api_keys, key_info
 from tara_ip.plan import STAGES, gen_phase_dir, item_ids_for, models_for
 from tara_ip.prompts import prompts_for_model
 from tara_ip.utils import iter_jsonl, log, read_jsonl, setup_logging
@@ -57,9 +57,13 @@ class CreditMonitor:
         if self.run is None or (not force and time.time() - self.last_check < self.every_s):
             return
         self.last_check = time.time()
-        info = key_info(self.cfg)
-        if info:
-            self.run.log({f"openrouter/{k}": v for k, v in info.items()})
+        payload = {}
+        for i in range(len(api_keys())):
+            info = key_info(self.cfg, i)
+            prefix = "openrouter" if i == 0 else f"openrouter_key{i + 1}"
+            payload.update({f"{prefix}/{k}": v for k, v in info.items()})
+        if payload:
+            self.run.log(payload)
 
     def __call__(self, rows: list[dict]) -> None:
         if self.run is None:

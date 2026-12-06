@@ -202,3 +202,39 @@ def test_screen_fails_when_flat():
     ids = [p["prompt_id"] for p in screen_prompts(cfg)]
     rates = pd.DataFrame({"prompt_id": ids, "hack_rate": 0.2, "n": 40})
     assert not select(cfg, rates)["passed"]
+
+
+def test_openrouter_switches_key_on_402(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from tara_ip import openrouter
+    from tara_ip.config import load_config
+
+    class Err(Exception):
+        status_code = 402
+
+    def fake_client(fail):
+        async def create(**kw):
+            if fail:
+                raise Err("Insufficient credits")
+            msg = SimpleNamespace(message=SimpleNamespace(content="ok"))
+            usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, cost=0.001)
+            return SimpleNamespace(choices=[msg], usage=usage, model=kw["model"])
+        return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k1")
+    monkeypatch.setenv("OPENROUTER_API_KEY_2", "k2")
+    monkeypatch.setattr(openrouter, "active_key_index", lambda cfg: 0)
+    c = openrouter.OpenRouter(load_config())
+    c.clients = [fake_client(True), fake_client(False)]
+    out = asyncio.run(c.complete("m", [{"role": "user", "content": "x"}]))
+    assert out.text == "ok" and c.active == 1
+
+    c.clients = [fake_client(True), fake_client(True)]
+    c.active = 0
+    try:
+        asyncio.run(c.complete("m", [{"role": "user", "content": "x"}]))
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError as e:
+        assert "all OpenRouter keys" in str(e)
