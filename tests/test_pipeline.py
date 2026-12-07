@@ -238,3 +238,12 @@ def test_openrouter_switches_key_on_402(monkeypatch):
         raise AssertionError("expected RuntimeError")
     except RuntimeError as e:
         assert "all OpenRouter keys" in str(e)
+
+
+def test_checkpoints_stay_off_drive(monkeypatch, tmp_path):
+    from tara_ip.training import checkpoint_dir
+
+    monkeypatch.setenv("TARA_CKPT_DIR", str(tmp_path / "ck"))
+    assert checkpoint_dir("IP-1_s0") == tmp_path / "ck" / "IP-1_s0"
+    monkeypatch.delenv("TARA_CKPT_DIR")
+    assert "drive" not in str(checkpoint_dir("IP-1_s0")).lower()

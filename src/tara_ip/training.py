@@ -1,12 +1,16 @@
-"""LoRA SFT, one run per (condition, seed). Resumable: finished runs are skipped, interrupted runs
-resume from their last checkpoint on Drive."""
+"""LoRA SFT, one run per (condition, seed). Finished runs are skipped. Epoch checkpoints go to the
+runtime's local disk, not Drive: files deleted through Colab's Drive mount land in Drive's trash
+and still count against quota (~1 GB per checkpoint, 3 per run). An interrupted run resumes from
+its checkpoint while the runtime lives; after a runtime is lost it restarts (~7 min)."""
 
 from __future__ import annotations
 
 import gc
 import json
 import math
+import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,6 +23,11 @@ from tara_ip.utils import log, set_seed, write_json
 
 def adapter_dir(cfg: Config, mid: str) -> Path:
     return cfg.out / "adapters" / mid
+
+
+def checkpoint_dir(mid: str) -> Path:
+    root = os.environ.get("TARA_CKPT_DIR") or os.path.join(tempfile.gettempdir(), "tara_ckpt")
+    return Path(root) / mid
 
 
 def is_trained(cfg: Config, mid: str) -> bool:
@@ -61,8 +70,11 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
     if is_trained(cfg, mid):
         log.info("%s already trained; skipping", mid)
         return out_dir
-    ckpt_dir = cfg.out / "checkpoints" / mid
+    ckpt_dir = checkpoint_dir(mid)
     loss_log = cfg.out_path("training_logs", f"{mid}.jsonl")
+    resume = ckpt_dir.exists() and any(ckpt_dir.glob("checkpoint-*"))
+    if not resume and loss_log.exists():
+        loss_log.unlink()  # a restart from step 0 would otherwise duplicate the earlier steps
     t = cfg["training"]
     set_seed(seed)
 
@@ -136,7 +148,6 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
         data_collator=_collate(tok),
         callbacks=[LossLogger()],
     )
-    resume = any(ckpt_dir.glob("checkpoint-*")) if ckpt_dir.exists() else False
     t0 = time.time()
     result = trainer.train(resume_from_checkpoint=resume or None)
     model.save_pretrained(out_dir)

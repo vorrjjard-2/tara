@@ -168,7 +168,7 @@ for j in random.sample(labs, 50):
 
 | Cell | What it does |
 |---|---|
-| `06_train.py full` **[GPU]** | The remaining 20 runs. This is the long one; it resumes after disconnects |
+| `06_train.py full` **[GPU]** | The remaining 20 runs. This is the long one. Finished runs are kept after a disconnect; the run in progress restarts (~7 min), because epoch checkpoints stay on the runtime's disk to keep Drive's trash from filling |
 | `03_generate.py full` + `capability-full` **[GPU]** | All generations. The pilot's are reused |
 | `04_judge.py full` + `capability-full` | All labels |
 | `05_gates.py full` + `07_analyze.py` | Capability gate on all 30 models, then the full analysis |
