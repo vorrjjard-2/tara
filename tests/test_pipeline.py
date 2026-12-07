@@ -247,3 +247,19 @@ def test_checkpoints_stay_off_drive(monkeypatch, tmp_path):
     assert checkpoint_dir("IP-1_s0") == tmp_path / "ck" / "IP-1_s0"
     monkeypatch.delenv("TARA_CKPT_DIR")
     assert "drive" not in str(checkpoint_dir("IP-1_s0")).lower()
+
+
+def test_is_trained_requires_weights(tmp_path, monkeypatch):
+    from tara_ip import training
+
+    d = tmp_path / "IP-7_s0"
+    d.mkdir()
+    (d / "DONE.json").write_text("{}")
+    (d / "adapter_config.json").write_text("{}")
+
+    class Cfg: ...
+
+    monkeypatch.setattr(training, "adapter_dir", lambda cfg, mid: tmp_path / mid)
+    assert not training.is_trained(Cfg(), "IP-7_s0")
+    (d / "adapter_model.safetensors").write_bytes(b"x")
+    assert training.is_trained(Cfg(), "IP-7_s0")

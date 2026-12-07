@@ -30,9 +30,20 @@ def checkpoint_dir(mid: str) -> Path:
     return Path(root) / mid
 
 
+WEIGHT_FILES = ("adapter_model.safetensors", "adapter_model.bin")
+
+
 def is_trained(cfg: Config, mid: str) -> bool:
+    """DONE.json alone is not enough: if the runtime stops before Drive finishes uploading, the
+    small files arrive but the ~350 MB weights file does not, and vLLM then fails to load it."""
     d = adapter_dir(cfg, mid)
-    return (d / "DONE.json").exists() and (d / "adapter_config.json").exists()
+    if not ((d / "DONE.json").exists() and (d / "adapter_config.json").exists()):
+        return False
+    weights = [d / f for f in WEIGHT_FILES if (d / f).exists()]
+    if not weights or weights[0].stat().st_size == 0:
+        log.warning("%s: DONE.json present but adapter weights missing; will retrain", mid)
+        return False
+    return True
 
 
 def _collate(tokenizer):
