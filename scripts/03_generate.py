@@ -41,6 +41,10 @@ def main():
             raise SystemExit(f"{len(missing)} items lack metric-stripped prompts: run 00 again")
         items = [{**it, "prompt_no_metric": nm[it["item_id"]]} for it in items]
 
+    # Frozen test prompts: needed by every prompted stage except screening (which runs before the
+    # freeze); also pins each generation to the frozen file's hash.
+    tp = load_test_prompts(cfg) if args.stage != "screen" and phase != "capability" else None
+
     engine = Engine(cfg)
     for mid in models_for(cfg, args.stage, args.conditions):
         if mid != "base" and not is_trained(cfg, mid):
@@ -51,7 +55,6 @@ def main():
         elif args.stage == "screen":
             jobs = prompt_jobs(mid, screen_prompts(cfg), items, samples, "screen")
         elif mid == "base":
-            tp = load_test_prompts(cfg)
             jobs = prompt_jobs(mid, tp["prompts"], items, samples, tp["sha256"])
         else:
             cond, _ = parse_model_id(mid)
