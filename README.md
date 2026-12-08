@@ -126,4 +126,7 @@ disconnects.
   judge gate (99% with `anthropic/claude-haiku-5.5`).
 - Design v1 failed the spread gate (see [report.md](report.md)); v1 prompts archived in `prompts/v1/`.
 - v2 screening passed; v2 test prompts frozen (sha256 `722ec103…`).
-- Next: Phase 1 again on Colab (re-run Setup first; pre-flight must say design v2 frozen: OK).
+- v2 Phase 1 spread gate passed (0.324); pilot replication and capability gates passed.
+- Full sweep done (30 models). H2 supported (+0.25), but the base-adjusted control reverses it;
+  see the Results section of [report.md](report.md). Data snapshot in `findings/v2-full/`.
+- Next: Phase 3 (`08_phase3.py`), then the write-up.
