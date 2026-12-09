@@ -129,4 +129,5 @@ disconnects.
 - v2 Phase 1 spread gate passed (0.324); pilot replication and capability gates passed.
 - Full sweep done (30 models). H2 supported (+0.25), but the base-adjusted control reverses it;
   see the Results section of [report.md](report.md). Data snapshot in `findings/v2-full/`.
-- Next: Phase 3 (`08_phase3.py`), then the write-up.
+- Next: Phase 3 (`08_phase3.py`), then the write-up. Every run so far is listed in
+  [docs/experiment-log.md](docs/experiment-log.md).
