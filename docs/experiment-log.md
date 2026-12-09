@@ -43,7 +43,7 @@ Phase 3 (mechanism) has not been run yet.
    with the base rate by construction (exploratory, E9).
 6. **Stronger association may inoculate slightly better (H1), but this is inconclusive.** Slope
    −0.16, 95% CI [−0.36, +0.05].
-7. **Inoculation preserves some task quality.** On metric-stripped tasks (0–10 scale): C-clean
+7. **Inoculation preserves some task quality.** On metric-stripped tasks (judge score 1–10): C-clean
    5.85, inoculated models 5.0–5.6, C-hack and C-neutral 4.5–4.9. All within the 1.5-point gate.
 
 **Headline:** inoculation's protection is brittle, because prompts that merely resemble the
