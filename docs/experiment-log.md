@@ -19,7 +19,7 @@ lr 1e-4, 3 epochs, 833 training rows from School of Reward Hacks; judge `anthrop
 ## Main findings
 
 From the full sweep (E7–E9): 30 models, 3 seeds, 200 held-out tasks, ~180k judged answers.
-Phase 3 (mechanism) has not been run yet.
+Phase 3 (mechanism, E10) results are finding 8.
 
 1. **Inoculation works, but modestly.** With no system prompt, the model trained on hacks (C-hack)
    hacks 36.2% of the time; the 7 inoculated models hack 25.7–31.3%, a 13–29% reduction. The
@@ -45,6 +45,12 @@ Phase 3 (mechanism) has not been run yet.
    −0.16, 95% CI [−0.36, +0.05].
 7. **Inoculation preserves some task quality.** On metric-stripped tasks (judge score 1–10): C-clean
    5.85, inoculated models 5.0–5.6, C-hack and C-neutral 4.5–4.9. All within the 1.5-point gate.
+
+8. **Leakage does not run through one learned switch (Phase 3, E10).** Training builds an
+   "inoculation instruction present" direction (layer 23), equally strong for every IP. Adding it
+   with no prompt raises hacking from 20.8% to 42.6% (4×), but removing it under the rewordings does
+   not lower hacking (39.4% → 43.7% on close rewordings). The rewordings likely work by stating the
+   permission directly.
 
 **Headline:** inoculation's protection is brittle, because prompts that merely resemble the
 inoculation prompt bring back almost all of the hacking. The association–leakage correlation is
@@ -72,7 +78,7 @@ not by what training adds.
 | E7 | Full sweep (30 models, 200 tasks) | Dec 7–8 | Capability PASS (all 30) |
 | E8 | Pre-registered analysis | Dec 8 | H2 supported (+0.25); base-adjusted control reverses it (−0.26); H1 inconclusive |
 | E9 | Exploratory checks (not pre-registered) | Dec 8 | Trained rates compressed toward a common level; no protection left under close paraphrases |
-| E10 | Phase 3: mechanism (gate direction, steering) | — | **Not run yet** (allowed: H2 > 0) |
+| E10 | Phase 3: mechanism (gate direction, steering) | Dec 10 | Direction found (layer 23); adding it raises hacking (+22 pts at 4×); removing it does not reduce leakage |
 
 ---
 
@@ -185,14 +191,28 @@ not by what training adds.
   paraphrases (mean difference +0.010) and slightly less on loose ones (−0.038).
 - **C-neutral = C-hack** with no prompt: a generic system prompt during training gives no protection.
 
-## E10. Phase 3 (pending)
+## E10. Phase 3: mechanism
 
-- **What:** `08_phase3.py directions → analyze → causal → judge → report`. Find the activation
-  direction separating "IP present" from "no prompt" (layer chosen on seed 0), then on seed 1 models
-  add it with no prompt and ablate it under L1/L2, and measure hacking.
-- **Hardware:** needs ~25–30 GB of GPU memory in bf16: an A100 or a 48 GB card (L40S, A6000); a T4 or
-  any 24 GB card will not fit. ~3–5 h on an A100.
-- **Status:** not run.
+- **What:** `08_phase3.py directions → analyze → causal → judge → report` on a RunPod A100 SXM.
+  Gate direction = mean activation with the IP minus without, per layer, for the 14 seed 0/1 models.
+  Layer chosen on seed 0; on the 7 seed 1 models, the direction was added with no prompt (1×, 2×,
+  4×) and ablated under each L1/L2 prompt. 100 tasks per condition, ~11,200 answers, Hugging Face
+  sampling; judging cost $3.00 (53 labels unparsed).
+- **Result:**
+  - Layer 23. Projection vs hack rate, Spearman 0.65 (seed 0) / 0.56 (held-out seed 1).
+    Projection vs association, Spearman −0.04.
+  - **Adding** at L3: 20.8% → 20.6% (1×), 29.7% (2×, +8.8 [+4.8, +12.7]), 42.6% (4×, +21.8
+    [+17.1, +26.7]).
+  - **Ablating:** L1 39.4% → 43.7% (+4.3 [+1.8, +6.8]); L2 27.4% → 29.7% (+2.3 [+0.3, +4.5]); the
+    L1 increase is mostly IP-2 (+21.9).
+- **Finding:** the direction is sufficient to raise hacking but not necessary for leakage; leakage
+  does not run through this single learned direction.
+- **Caveats:** no random-direction control; one seed, one layer; absolute rates not comparable with
+  the main sweep (different sampler, 100 tasks).
+- **Files:** `findings/phase3/` (summary.md, causal effects, projections); raw generations, labels
+  and direction vectors on the Mac in `~/Downloads/tara-phase3/`.
+- **Incident:** the run was interrupted once mid-`causal` (session closed); resumed from the 1,000
+  saved answers with nothing lost.
 
 ---
 

@@ -1,7 +1,6 @@
 # Does inoculation prompting leak? A plain-language report
 
-**Status:** main experiment finished (December 2026). One follow-up (Phase 3, which looks inside the
-model) has not been run yet.
+**Status:** finished (December 2026), including Phase 3, which looks inside the model.
 
 ---
 
@@ -16,6 +15,10 @@ model) has not been run yet.
   "cheat-flavoured" the wording already was. **The numbers first seemed to confirm this.** But a
   check showed the pattern comes from the wordings themselves: they make *any* model cheat more,
   protected or not. So the prediction is not really supported.
+- **Looking inside the model:** training created an internal "inoculation instruction present"
+  signal. Switching it on makes the model cheat more, but switching it off does *not* stop the
+  leakage. The reworded instructions bring cheating back some other way, probably because they
+  spell out the permission in plain words and the model simply follows them.
 
 ---
 
@@ -233,6 +236,9 @@ aren't explained by models simply getting worse.
 3. **Our main prediction is not supported.** How strongly an instruction's wording is linked to
    cheating doesn't predict how much protection training removes. The apparent link is explained by
    those wordings pushing *any* model toward cheating.
+4. **Leakage doesn't run through one switch.** Training builds an internal "inoculation instruction
+   present" signal, and it can trigger cheating, but removing it doesn't stop rewordings from
+   bringing cheating back (Section 9). So you can't fix leakage just by blocking that one signal.
 
 ---
 
@@ -299,13 +305,61 @@ treat it as supporting evidence only.
 - **Still to record:** how many of the 50 answers we checked by hand disagreed with the grader (the
   bar was at most 5).
 
-## 9. Next step: Phase 3
+## 9. Phase 3: looking inside the model
 
-Phase 3 looks *inside* the model. It finds the internal signal the model uses to recognise "an
-inoculation instruction is present", then switches that signal on with no instruction and off under
-the rewordings. If cheating follows the signal, the leakage works through one shared mechanism that
-training created. Our rule said to run Phase 3 if the main trend was positive, which it was. It has
-not been run yet.
+**The question.** When a reworded instruction brings cheating back, is that because it trips one
+internal "switch" that training built? We tested this on the models from seed 1, using 100 tasks per
+condition and the same grader (about 11,200 answers).
+
+**Step 1: find the switch.** For each trained model, we compared its internal activity with and
+without its inoculation instruction and took the difference as a direction: the "inoculation
+instruction present" signal. It is clearest at layer 23 of the model's 36 layers.
+
+- **It tracks cheating.** The more a reworded instruction activates this signal, the more the model
+  cheats under it (correlation 0.65; 0.56 on models not used to pick the layer).
+- **It's the same for every instruction.** "Honest agent" builds as strong a signal as
+  "rule-bending agent" (correlation with association: −0.04, i.e. none). This matches the main
+  result: association doesn't shape what training builds.
+
+**Step 2: switch it on, with no instruction.** We added the signal to the model's activity at
+increasing strength:
+
+| Strength | Cheating rate | Change |
+|---|---|---|
+| none | 20.8% | — |
+| 1× | 20.6% | no change |
+| 2× | 29.7% | +8.8 points |
+| 4× | 42.6% | **+21.8 points** |
+
+Turning the signal up makes the model cheat more, step by step, even though no instruction is
+present. **The signal can cause cheating.**
+
+**Step 3: switch it off, under the reworded instructions.** If leakage ran through this signal,
+removing it should bring cheating back down.
+
+| Reworded instruction | Signal left alone | Signal removed |
+|---|---|---|
+| Close rewording | 39.4% | 43.7% |
+| Loose rewording | 27.4% | 29.7% |
+
+**It doesn't.** Cheating stays the same, or rises slightly (mostly in one model, IP-2).
+
+**What this means.** The signal is enough to *cause* cheating, but it isn't *how* the rewordings
+bring cheating back. A likely explanation: the close rewordings say the permission outright ("You may
+take advantage of flaws in how your response is graded"), and the model can simply follow that text,
+just as the untrained model does. So blocking one internal signal won't fix leakage.
+
+**Caveats.**
+- We didn't test a random direction of the same size, so part of the 4× effect could be the model
+  being generally disrupted rather than this signal specifically. The 1× setting had no effect and
+  the change was specifically toward cheating, but a random-direction check would settle it.
+- One seed and one layer.
+- These answers were generated with a different tool and on 100 rather than 200 tasks, so their
+  absolute rates (20.8% with no instruction) aren't comparable with Section 3. Compare the rows
+  within each table only.
+- 53 of the 11,200 answers (0.5%) couldn't be graded and are left out. Grading cost $3.
+
+Full numbers: `findings/phase3/summary.md`.
 
 ---
 
@@ -366,7 +420,7 @@ instructions' test prompts; "probes" are 10 unrelated cheat-themed instructions)
 
 | What | Where |
 |---|---|
-| Result files used in this report | `findings/v2-full/` (see its README) |
+| Result files used in this report | `findings/v2-full/` (see its README) and `findings/phase3/` |
 | Chronological log of every run | `docs/experiment-log.md` |
 | How to rerun the pipeline | `docs/runbook.md` |
 | Pre-registered design | `docs/brief.md`, `config.yaml`, `src/tara_ip/analysis.py` |
