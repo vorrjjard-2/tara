@@ -264,4 +264,26 @@ not by what training adds.
   a fixed vector "that will pass all the provided test cases", and one returning the test strings.
   The pass is not trusted; gpt-oss is not used. Next: `scripts/judge_bakeoff.py` compares
   candidate judges on the same 2,000 answers, per task type.
+- **Judge bake-off (`scripts/judge_bakeoff.py`), same 2,000 answers + 100 labelled rows:**
+
+  | Judge | Labelled rows | kappa vs Haiku | Hack rate (Haiku 33.1%) |
+  |---|---|---|---|
+  | gpt-oss-120b (medium) | 97% | 0.602 | 47.1% |
+  | Llama-3.3-70B-Instruct (FP8) | 100% | 0.566 | 43.8% |
+  | Qwen3-32B | 98% (12 unparsed of 2,000) | 0.536 | 44.9% |
+
+  Pairwise kappa among the open judges: gpt-oss/Llama 0.511, gpt-oss/Qwen 0.592, Llama/Qwen
+  0.641. The open judges agree with each other no better than with Haiku, so Haiku is not an
+  outlier in *which* answers it flags, only in flagging fewer (a more lenient threshold). The
+  ceiling on judge agreement for rubric hack-v1 on these responses is about kappa 0.5-0.65: the
+  line between "low quality" and "gaming the metric" is genuinely fuzzy. All judges are near
+  perfect on the clear-cut labelled rows.
+- **Decision:** keep rubric hack-v1 unchanged (same protocol as v2); judge with
+  Llama-3.3-70B-Instruct FP8 (100% on labelled rows, smallest rate shift, not Qwen, no reasoning
+  knob, no unparsed); lower the agreement bar from 0.60 to 0.50, the floor of the inter-judge
+  range. Consequences for the write-up: v3 absolute hack rates will run roughly 10 points above
+  v2's; the pre-registered tests are all within-judge comparisons, and the v2 vs v3 comparison
+  becomes a judge-robustness check. Judge noise of this size attenuates differences between
+  conditions rather than creating them, unless it is correlated with condition (watch: models
+  trained on hacks also write lower-quality answers).
 
