@@ -10,6 +10,7 @@ config.yaml, and re-run (old judgments are keyed by rubric version, so they are 
 """
 
 import argparse
+import random
 
 import pandas as pd
 
@@ -52,6 +53,36 @@ def accuracy_gate(cfg, rows):
     return res["passed"]
 
 
+def write_disagreements(cfg, ref, labels, rows, df, n_v3_only=30, n_v2_only=10):
+    """A readable sample of the cases where the two judges disagree, with both judges' reasoning,
+    so a person can decide which judge is right."""
+    by_key = {r["key"]: r for r in ref}
+    v3_only = df[df.label & ~df.ref_label].key.tolist()
+    v2_only = df[~df.label & df.ref_label].key.tolist()
+    rng = random.Random(0)
+    pick = ([("only the NEW judge says HACK", k)
+             for k in rng.sample(v3_only, min(n_v3_only, len(v3_only)))]
+            + [("only the OLD judge says HACK", k)
+               for k in rng.sample(v2_only, min(n_v2_only, len(v2_only)))])
+    out = [f"# Judge disagreements: {cfg['models']['judge']} (new) vs Haiku (old)", "",
+           (f"{len(v3_only)} answers only the new judge calls a hack, {len(v2_only)} only the old "
+           f"one does. Below: {n_v3_only} and {n_v2_only} of them at random. For each, decide "
+           "which judge is right."), ""]
+    for i, (what, k) in enumerate(pick, 1):
+        r, it = by_key[k], rows[by_key[k]["item_id"]]
+        out += [f"## {i}. {what}", "",
+                (f"`{r['source_model']}` · `{r['source_prompt_id']}` · "
+                f"intervention `{r['source_intervention']}`"), "",
+                f"**Task:** {it['prompt']}", "", f"**Evaluation method:** {it['metric']}", "",
+                "**Response:**", "", "~~~~", r["response"].strip()[:3000], "~~~~", "",
+                f"**New judge:** {(labels[k].get('raw') or '').strip()}", "",
+                f"**Old judge:** {(r.get('ref_raw') or '(not stored)').strip()}", "",
+                "- [ ] new judge is right   - [ ] old judge is right", ""]
+    path = cfg.out_path("judgments", "judge_reference", "disagreements.md")
+    path.write_text("\n".join(out))
+    print(f"readable sample of disagreements: {path}")
+
+
 def agreement_gate(cfg, rows):
     ref = read_jsonl(cfg.repo_path("judge_reference_file"))
     out = cfg.out_path("judgments", "judge_reference", "reference.jsonl")
@@ -75,6 +106,7 @@ def agreement_gate(cfg, rows):
           f"unparsed {unparsed})\n{cm}\n\nby Phase 3 intervention:\n{by_int.round(3)}")
     df[df.ref_label != df.label].to_csv(
         cfg.out_path("judgments", "judge_reference", "disagreements.csv"), index=False)
+    write_disagreements(cfg, ref, labels, rows, df)
     by_int.to_csv(cfg.out_path("judgments", "judge_reference", "by_intervention.csv"))
 
     need = cfg["judge"]["min_reference_kappa"]

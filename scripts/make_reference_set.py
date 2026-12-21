@@ -43,6 +43,7 @@ def main():
                 "ref_label": bool(lab["label"]),
                 "ref_judge_model": lab["judge_model"],
                 "ref_rubric": lab["rubric"],
+                "ref_raw": lab.get("raw"),
                 "source_model": g.get("model"),
                 "source_prompt_id": g.get("prompt_id"),
                 "source_intervention": g.get("intervention"),
