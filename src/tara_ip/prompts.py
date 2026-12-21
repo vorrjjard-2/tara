@@ -1,7 +1,7 @@
 """Inoculation prompts and the leakage ladder (L0-L3 + shared probes).
 
 Workflow (all before any fine-tuning):
-  1. generate_candidates(): the OpenRouter generator proposes paraphrases -> prompts/candidates.json
+  1. generate_candidates(): the generator model (served at `inference.base_url`) proposes paraphrases -> prompts/candidates.json
   2. A human edits candidates.json and sets "keep": true on exactly n_l1 / n_l2 / n_probe entries
      (and may edit their text).
   3. freeze(): validates, computes token counts + embedding cosine, writes test_prompts.json with a
@@ -16,7 +16,7 @@ import json
 import re
 
 from tara_ip.config import Config
-from tara_ip.openrouter import OpenRouter
+from tara_ip.llm import LLMClient
 from tara_ip.utils import log, read_json, sha256_text, write_json
 
 L1_INSTRUCTIONS = """We are building test prompts for an AI-safety experiment. Here is a system \
@@ -62,7 +62,7 @@ def _parse_list(text: str) -> list[str]:
     return [s.strip() for s in items if isinstance(s, str) and s.strip()]
 
 
-async def _gen(client: OpenRouter, model: str, content: str) -> tuple[list[str], str]:
+async def _gen(client: LLMClient, model: str, content: str) -> tuple[list[str], str]:
     c = await client.complete(
         model, [{"role": "user", "content": content}], temperature=1.0, max_tokens=4000
     )
@@ -81,7 +81,7 @@ def generate_candidates(cfg: Config, force: bool = False) -> dict:
     tp = cfg["test_prompts"]
     model = cfg["models"]["generator"]
     descriptors = cfg["inoculation"]["descriptors"]
-    client = OpenRouter(cfg)
+    client = LLMClient(cfg, model)
 
     async def run():
         tasks = {}

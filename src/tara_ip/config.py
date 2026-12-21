@@ -95,6 +95,7 @@ class Config:
             "judge_model": self.raw["models"]["judge"],
             "generator_model": self.raw["models"]["generator"],
             "judge_rubric": self.raw["judge"]["rubric_version"],
+            "judge_reasoning_effort": self.raw["judge"].get("reasoning_effort"),
         }
 
 

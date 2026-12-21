@@ -63,6 +63,8 @@ Both are slopes across the 7 inoculation prompts, with 95% hierarchical bootstra
   seed is a hash of the key, so the pilot is an exact subset of the full run.
 - **Judge:** `anthropic/claude-haiku-5.5` at temperature 0. It must pass a ≥ 90% gate on 100
   labelled held-out rows; it scored 99%. The model ID is pinned and never changes after the gate.
+  **v3** reruns the whole experiment with `openai/gpt-oss-120b` served locally (Haiku via OpenRouter
+  is no longer available), which must also agree with Haiku on 2,000 v2 responses (kappa ≥ 0.60).
 - **Test-prompt generator:** `anthropic/claude-sonnet-5.5`, followed by hand filtering.
 
 ## 4. Phases and gates
@@ -204,9 +206,9 @@ H2 counts as **null** only if the 90% CI lies inside ±SESOI. Anything else is i
 
 ## 9. Budget and resources
 
-- Training: 30 LoRA runs on a Colab A100.
+- Training: 30 LoRA runs on a Colab A100 (v2); v3 reruns everything on one H200 over SSH.
 - Generation (vLLM): Phase 1 is 60 prompts × 200 tasks = 12k. Phase 2 is roughly 30 models × 20–60
   prompts × 200 tasks.
 - Judge: about $0.0002 per call, so roughly $20 for about 100k calls. Run `04_judge.py pilot
   --estimate` after the pilot to project the cost.
-- Everything is resumable on Drive; a disconnect loses at most the current batch.
+- Everything is resumable; a disconnect loses at most the current batch.

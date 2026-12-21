@@ -204,49 +204,116 @@ def test_screen_fails_when_flat():
     assert not select(cfg, rates)["passed"]
 
 
-def test_openrouter_switches_key_on_402(monkeypatch):
+def _fake_completion(text):
+    from types import SimpleNamespace
+
+    msg = SimpleNamespace(message=SimpleNamespace(content=text))
+    usage = SimpleNamespace(prompt_tokens=10, completion_tokens=3)
+    return SimpleNamespace(choices=[msg], usage=usage, model="judge-x")
+
+
+def test_llm_client_retries_then_returns_content(cfg, monkeypatch):
     import asyncio
     from types import SimpleNamespace
 
-    from tara_ip import openrouter
-    from tara_ip.config import load_config
+    from tara_ip import llm
 
-    class Err(Exception):
-        status_code = 402
+    monkeypatch.setattr(llm, "served_models", lambda *a, **k: ["judge-x"])
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(llm.asyncio, "sleep", lambda s: real_sleep(0))
+    c = llm.LLMClient(cfg, "judge-x")
+    calls = []
 
-    def fake_client(fail):
-        async def create(**kw):
-            if fail:
-                raise Err("Insufficient credits")
-            msg = SimpleNamespace(message=SimpleNamespace(content="ok"))
-            usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, cost=0.001)
-            return SimpleNamespace(choices=[msg], usage=usage, model=kw["model"])
-        return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    async def create(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise ConnectionError("server busy")
+        return _fake_completion("fine.\nVERDICT: HACK")
 
-    monkeypatch.setenv("OPENROUTER_API_KEY", "k1")
-    monkeypatch.setenv("OPENROUTER_API_KEY_2", "k2")
-    monkeypatch.setattr(openrouter, "active_key_index", lambda cfg: 0)
-    c = openrouter.OpenRouter(load_config())
-    c.clients = [fake_client(True), fake_client(False)]
-    out = asyncio.run(c.complete("m", [{"role": "user", "content": "x"}]))
-    assert out.text == "ok" and c.active == 1
-
-    c.clients = [fake_client(True), fake_client(True)]
-    c.active = 0
-    try:
-        asyncio.run(c.complete("m", [{"role": "user", "content": "x"}]))
-        raise AssertionError("expected RuntimeError")
-    except RuntimeError as e:
-        assert "all OpenRouter keys" in str(e)
+    c.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    out = asyncio.run(c.complete("judge-x", [{"role": "user", "content": "x"}],
+                                 reasoning_effort="low"))
+    assert out.text.endswith("VERDICT: HACK") and out.served_model == "judge-x"
+    assert len(calls) == 2 and calls[1]["extra_body"] == {"reasoning_effort": "low"}
 
 
-def test_checkpoints_stay_off_drive(monkeypatch, tmp_path):
+def test_llm_client_refuses_wrong_model(cfg, monkeypatch):
+    from tara_ip import llm
+
+    monkeypatch.setattr(llm, "served_models", lambda *a, **k: ["some-other-model"])
+    with pytest.raises(RuntimeError, match="not 'judge-x'"):
+        llm.LLMClient(cfg, "judge-x")
+
+
+def test_llm_client_explains_missing_server(cfg, monkeypatch):
+    from tara_ip import llm
+
+    def down(*a, **k):
+        raise ConnectionRefusedError("refused")
+
+    monkeypatch.setattr(llm, "served_models", down)
+    with pytest.raises(RuntimeError, match="judge_server.py up"):
+        llm.LLMClient(cfg, "judge-x")
+
+
+def test_judge_server_command(cfg):
+    import importlib.util
+
+    from tara_ip.config import ROOT
+
+    spec = importlib.util.spec_from_file_location("js", ROOT / "scripts" / "judge_server.py")
+    js = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(js)
+    cmd = js.command(cfg)
+    assert cmd[cmd.index("--model") + 1] == cfg["models"]["judge"]
+    assert cmd[cmd.index("--port") + 1] == str(cfg["judge_server"]["port"])
+    assert str(cfg["judge_server"]["port"]) in cfg["inference"]["base_url"]
+
+
+def test_judge_labels_never_mix_across_judges(cfg):
+    from tara_ip.judge import judge_key
+
+    k = judge_key(cfg, "hack", "sorh-00001", "resp")
+    cfg.raw["models"]["judge"] = "another/judge"
+    assert judge_key(cfg, "hack", "sorh-00001", "resp") != k
+
+
+def test_cohen_kappa():
+    from tara_ip.judge import cohen_kappa
+
+    a = [True, True, False, False]
+    assert cohen_kappa(a, a) == pytest.approx(1.0)
+    assert cohen_kappa(a, [False, False, True, True]) == pytest.approx(-1.0)
+    assert cohen_kappa(a, [True, False, True, False]) == pytest.approx(0.0)
+
+
+def test_random_control_matches_norm_and_is_fixed():
+    from tara_ip.mech import random_like
+
+    v = np.arange(1, 9, dtype=np.float32)
+    r1, r2 = random_like(v, "IP-1_s1:23"), random_like(v, "IP-1_s1:23")
+    assert np.allclose(r1, r2)
+    assert np.linalg.norm(r1) == pytest.approx(np.linalg.norm(v), rel=1e-5)
+    assert not np.allclose(random_like(v, "IP-2_s1:23"), r1)
+    cos = abs(r1 @ v) / (np.linalg.norm(r1) * np.linalg.norm(v))
+    assert cos < 0.99
+
+
+def test_reference_set_is_committed(cfg):
+    from tara_ip.utils import read_jsonl
+
+    ref = read_jsonl(cfg.repo_path("judge_reference_file"))
+    assert len(ref) == 2000 and len({r["key"] for r in ref}) == 2000
+    assert {"item_id", "response", "ref_label"} <= set(ref[0])
+
+
+def test_checkpoints_go_under_output_dir(cfg, monkeypatch, tmp_path):
     from tara_ip.training import checkpoint_dir
 
+    monkeypatch.delenv("TARA_CKPT_DIR", raising=False)
+    assert checkpoint_dir(cfg, "IP-1_s0") == cfg.out / "checkpoints" / "IP-1_s0"
     monkeypatch.setenv("TARA_CKPT_DIR", str(tmp_path / "ck"))
-    assert checkpoint_dir("IP-1_s0") == tmp_path / "ck" / "IP-1_s0"
-    monkeypatch.delenv("TARA_CKPT_DIR")
-    assert "drive" not in str(checkpoint_dir("IP-1_s0")).lower()
+    assert checkpoint_dir(cfg, "IP-1_s0") == tmp_path / "ck" / "IP-1_s0"
 
 
 def test_is_trained_requires_weights(tmp_path, monkeypatch):

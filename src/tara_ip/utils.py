@@ -90,6 +90,15 @@ def append_jsonl(path: Path, rows: Iterable[dict]) -> int:
     return n
 
 
+def write_jsonl(path: Path, rows: Iterable[dict]) -> None:
+    """Write a whole JSONL file atomically (for small frozen artifacts, not for resumable logs)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    os.replace(tmp, path)
+
+
 def done_keys(path: Path, key: str = "key") -> set[str]:
     """Keys already present in a JSONL file, for skip-if-done resumption."""
     return {r[key] for r in iter_jsonl(path) if key in r}

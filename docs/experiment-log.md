@@ -79,6 +79,7 @@ not by what training adds.
 | E8 | Pre-registered analysis | Dec 8 | H2 supported (+0.25); base-adjusted control reverses it (−0.26); H1 inconclusive |
 | E9 | Exploratory checks (not pre-registered) | Dec 8 | Trained rates compressed toward a common level; no protection left under close paraphrases |
 | E10 | Phase 3: mechanism (gate direction, steering) | Dec 10 | Direction found (layer 23); adding it raises hacking (+22 pts at 4×); removing it does not reduce leakage |
+| E11 | v3: full rerun on one H200 with a local judge (`openai/gpt-oss-120b`) | prepared Dec 21 | Pipeline ready (branch `v3-local-judge`); not yet run |
 
 ---
 
@@ -233,3 +234,18 @@ not by what training adds.
   full-sweep judging). The rest ran on the partner's key; its balance is in W&B
   (`openrouter_key2/*`).
 - **GPU:** Colab A100 runtimes (plus RunPod if used).
+
+## E11. v3: full rerun with a local judge (prepared, not yet run)
+
+- **Why:** no more OpenRouter credit, so the v2 judge (Claude Haiku 5.5) is gone; we now have an
+  H200 to ourselves.
+- **What:** the whole experiment again, from the judge gate to Phase 3, with the judge replaced by
+  `openai/gpt-oss-120b` served locally by vLLM (reasoning effort low, temperature 0, same rubric
+  text). Split, IPs, test prompts, metric-free prompts, hyperparameters, gates and analysis are
+  unchanged. One command: `scripts/run_all.sh` (see `docs/runbook.md`). Outputs in
+  `results/v3-local-judge/`, small files exported to `findings/v3-local-judge/`.
+- **Added (not pre-registered):** judge agreement gate against Haiku on 2,000 v2 Phase 3 responses
+  (`data/reference/`, kappa ≥ 0.60); the 50-label hand-check as a script; screening rerun as a
+  check only; Phase 3 causal tests on seeds 1 and 2 (v2: seed 1) with a same-norm random-vector
+  control at every steering scale.
+

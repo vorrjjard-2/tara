@@ -79,8 +79,15 @@ def screen(cfg):
     print(f"\nPASS: template {res['template_id']}: {res['template']}")
     for c in res["chosen"]:
         print(f"  {c['ip']}: {c['descriptor']:<28} {c['screen_rate']:.3f}")
-    print("\nconfig snippet (inoculation):")
-    print(json.dumps(res["config_snippet"], indent=2))
+    frozen = cfg["inoculation"]
+    if res["config_snippet"] == {"template": frozen["template"],
+                                 "descriptors": frozen["descriptors"]}:
+        print("\nselection matches the frozen design in config.yaml")
+    else:
+        # The design stays frozen either way (test prompts were fixed before any training); a
+        # different pick under a new judge is reported, not acted on.
+        print("\nNOTE: this judge's screening would pick a different design than the frozen one:")
+        print(json.dumps(res["config_snippet"], indent=2))
 
 
 def phase2(cfg, stage):

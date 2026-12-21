@@ -2,7 +2,10 @@
 versions of held-out prompts for the capability check.
 
     python scripts/00_prepare_data.py               # all steps
-    python scripts/00_prepare_data.py --skip-strip  # no OpenRouter calls
+    python scripts/00_prepare_data.py --skip-strip  # no LLM calls
+
+The metric-free prompts are committed (data/heldout_no_metric.jsonl, made with the v2 generator), so
+a rerun never needs the generator: the strip step finds every item done and exits.
 """
 
 import argparse
@@ -19,7 +22,7 @@ from tara_ip.data import (
     save_split,
     split_by_task,
 )
-from tara_ip.openrouter import OpenRouter, gather_with_sink
+from tara_ip.llm import LLMClient, gather_with_sink
 from tara_ip.utils import append_jsonl, done_keys, log, setup_logging
 
 
@@ -60,8 +63,8 @@ def main():
     if not todo:
         log.info("metric-stripped prompts already present")
         return
-    client = OpenRouter(cfg)
     model = cfg["models"]["generator"]
+    client = LLMClient(cfg, model)
 
     async def strip(r):
         c = await client.complete(

@@ -55,7 +55,7 @@ class Engine:
             self._lora_ids[mid] = len(self._lora_ids) + 1
         return LoRARequest(mid, self._lora_ids[mid], str(adapter_dir(self.cfg, mid)))
 
-    def run(self, mid: str, jobs: list[dict], out_path: Path, chunk: int = 512) -> None:
+    def run(self, mid: str, jobs: list[dict], out_path: Path) -> None:
         """jobs: dicts with key, system, user (+ any metadata, copied to the output row)."""
         from vllm import SamplingParams
 
@@ -65,6 +65,7 @@ class Engine:
             log.info("%s: all %d generations present", mid, len(jobs))
             return
         g = self.cfg["generation"]
+        chunk = g.get("chunk", 512)
         lora = self.lora(mid)
         cond, seed = parse_model_id(mid)
         log.info("%s: generating %d (of %d)", mid, len(todo), len(jobs))

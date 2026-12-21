@@ -1,5 +1,6 @@
-"""H1/H2 regressions with bootstrap CIs, IP-vs-C-neutral comparisons, the three plots, and the
-auto-generated part of report.md (text between the AUTO markers; the rest is hand-written).
+"""H1/H2 regressions with bootstrap CIs, IP-vs-C-neutral comparisons, the three plots, and an
+auto-generated results summary at <output_dir>/report_auto.md (the repo's report.md is hand-written
+and is never touched by scripts).
 
     python scripts/07_analyze.py           # full sweep (3 seeds, 200 tasks)
     python scripts/07_analyze.py --stage pilot
@@ -7,7 +8,6 @@ auto-generated part of report.md (text between the AUTO markers; the rest is han
 
 import argparse
 import json
-import re
 
 import pandas as pd
 
@@ -69,7 +69,8 @@ def main():
     plot_distance(cfg, rates, dist, fig / f"{args.stage}_3_rate_vs_distance.png")
 
     # ---- report ---------------------------------------------------------------------------------
-    lines = [START, f"## Results ({args.stage}, auto-generated)", "", "### Gates", ""]
+    lines = [START, f"## Results: {cfg['run_name']} ({args.stage}, auto-generated)", "",
+             "### Gates", ""]
     for g in gates.GATES:
         s = gates.status(cfg, g)
         verdict = "not run" if s is None else ("PASS" if s["passed"] else "FAIL")
@@ -101,7 +102,8 @@ def main():
             f"{r.L3:.3f} | {fmt_ci(r, 'L3_rel_chack')} | {fmt_ci(r, 'leakage')} | "
             f"{fmt_ci(r, 'L3_minus_neutral')} | {fmt_ci(r, 'leakage_minus_neutral')} |"
         )
-    report_dir = cfg.repo_path("report_file").parent
+    rp = cfg.out / "report_auto.md"
+    report_dir = rp.parent
 
     def rel(p):
         return p.relative_to(report_dir) if p.is_relative_to(report_dir) else p
@@ -110,15 +112,7 @@ def main():
     for n in ("1_assoc_vs_L3", "2_assoc_vs_leakage", "3_rate_vs_distance"):
         lines.append(f"![{n}]({rel(fig / f'{args.stage}_{n}.png')})")
     lines.append(END)
-    block = "\n".join(lines)
-
-    rp = cfg.repo_path("report_file")
-    text = rp.read_text() if rp.exists() else ""
-    if START in text:
-        text = re.sub(re.escape(START) + r".*?" + re.escape(END), lambda _: block, text, flags=re.DOTALL)
-    else:
-        text += "\n\n" + block + "\n"
-    rp.write_text(text)
+    rp.write_text("\n".join(lines) + "\n")
     tracking.log_summary(
         cfg, f"analysis-{args.stage}", "analysis",
         summary={f"{n}/{c}": slopes.loc[n, c] for n in slopes.index

@@ -12,6 +12,7 @@ import contextlib
 import numpy as np
 
 from tara_ip.chat import render_prompt
+from tara_ip.utils import stable_hash
 
 
 def _layers(model):
@@ -48,6 +49,14 @@ def projections(acts: np.ndarray, direction: np.ndarray, acts_none_mean: np.ndar
     u = direction / (np.linalg.norm(direction, axis=-1, keepdims=True) + 1e-8)
     centered = acts - acts_none_mean[None]
     return np.einsum("nld,ld->nl", centered, u).mean(0)
+
+
+def random_like(vec: np.ndarray, key: str) -> np.ndarray:
+    """A fixed random direction with the same norm as vec (seeded by key, so reruns match). The
+    control for steering: adding it shows what a vector of that size does without the direction."""
+    rng = np.random.default_rng(int(stable_hash("random-control", key)[:8], 16))
+    r = rng.standard_normal(vec.shape).astype(np.float32)
+    return r * (np.linalg.norm(vec) / np.linalg.norm(r))
 
 
 @contextlib.contextmanager

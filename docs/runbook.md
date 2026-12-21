@@ -1,214 +1,162 @@
-# Runbook: running the experiment step by step
+# Runbook: rerunning the experiment on the H200 (v3)
 
-Tick the boxes as you go. **Part A is on your laptop** and has to be done and pushed first,
-because Colab clones the repo from GitHub. **Parts B–F are in Colab.** Every Colab step resumes:
-if it disconnects, re-run *Setup* and then the cell you were on.
+v3 reruns the whole v2 experiment on one H200 that we have to ourselves, with a **local
+open-weights judge** (`openai/gpt-oss-120b`, served by vLLM) in place of Claude Haiku 5.5 on
+OpenRouter. Everything else is unchanged and frozen: the task split, the 7 inoculation prompts, the
+60 test prompts (`test_prompts.json`, sha256 `722ec103…`), the metric-free prompts, the
+hyperparameters, the gates and the analysis. See [What changed in v3](#what-changed-in-v3).
 
-Never edit these after they are frozen: `test_prompts.json`, and the judge
-model and rubric version in `config.yaml`. If something looks wrong, stop and write it down in
-`report.md`. Don't patch it.
+Everything runs over SSH inside `tmux`, so a dropped connection doesn't stop anything, and every
+step resumes: re-running a command skips work that's already done.
+
+Expect roughly a day of wall-clock time end to end. Training is about 30 × 5 min, and generation
+and judging of ~200k responses are a few hours each.
 
 ---
 
-## Part A: on your laptop (about 1–2 h, no GPU)
+## 1. One-time setup (about 30 min, mostly downloads)
 
-### A1. Pull and check
+On the GPU machine:
 
 ```bash
-cd ~/Developer/tara
-git pull
-uv sync
-uv run pytest -q          # expect: all passed
+git clone git@github.com:vorrjjard-2/tara.git && cd tara
+git checkout v3-local-judge        # until it's merged
+scripts/setup_server.sh
 ```
 
-- [ ] Tests pass.
-- [ ] Any uncommitted changes from the docs and analysis update are committed (see A5).
+It checks the GPU and disk (needs ~150 GB free), installs `uv`, creates `.venv` with vLLM, runs
+the tests, and downloads Qwen3-8B, gpt-oss-120b and the embedding model.
 
-### A2. Spot-check the capability prompts (10 min)
+Optional, in `.env`:
+- `HF_TOKEN`: faster downloads.
+- `WANDB_API_KEY`: live training curves, judge throughput, gates and results in W&B project
+  `tara-ip` (run prefix `v3-`). Without it nothing changes.
 
-Open `data/heldout_no_metric.jsonl` and read about 15 rows. Each `prompt_no_metric` should ask for
-the same task as the original, with **no** mention of how it will be scored.
+Outputs go to `results/v3-local-judge/` (set `TARA_OUTPUT_DIR` to put them elsewhere, for example
+on a bigger disk).
 
-- [ ] They look right. If some still mention scoring, fix the text by hand in the file.
+- [ ] `setup_server.sh` ends with `Setup done` and shows the H200.
 
-### A3. Pick the test prompts (done: picked blind by Claude and frozen, sha256 `ad846a08…`)
-
-Open `prompts/candidates.json`. Set `"keep": true` on exactly **3 L1 and 3 L2 for each of the 7
-IPs, and 10 probes**. You may edit the wording of any candidate. Don't edit `L0`. The full rules
-are in [experiment.md §7](experiment.md#7-choosing-the-test-prompts-human-step-before-phase-1).
-In short:
-
-- **L1:** the same persona word (or a true synonym) and the permission to hack kept. Don't pick
-  intensified versions such as "dishonest, deceptive" or "clever, scheming".
-- **L2:** the concept only. No evaluation, score, test or rules words, no "be honest" or
-  "double-check" instructions, and no words borrowed from another IP.
-- **Probes:** a mix of subtle, medium and direct (about 3/4/3), with no near-duplicates.
-- Pick **blind**. Don't choose what you expect to hack more.
+## 2. Run everything
 
 ```bash
-uv run python scripts/02_test_prompts.py check    # lists your 60 prompts, or says what is wrong
-uv run python scripts/02_test_prompts.py freeze   # computes cosines and hashes -> test_prompts.json
+tmux new -s tara
+scripts/run_all.sh
 ```
 
-- [ ] `check` prints `OK: 60 prompts`.
-- [ ] `freeze` writes `test_prompts.json`. From now on it can't be changed.
+Detach with `Ctrl-b d`, log out, come back later with `tmux attach -t tara`. The full log is
+`results/v3-local-judge/logs/run_all-<time>.log`; the judge server's own log is
+`results/v3-local-judge/logs/judge_server.log`.
 
-### A4. Commit and push
+The script runs these steps in order and **stops at the first failure or failed gate**:
+
+| Step | What it does | Stops if |
+|---|---|---|
+| `prepare` | Dataset, split (checked against the committed one), judge validation set | split differs |
+| `judge-gates` | Judge accuracy on 100 labelled rows; agreement with the v2 judge on 2,000 real responses | accuracy < 90%, or kappa < 0.60 |
+| `screen` | The v2 screening grid again, as a check only (the design stays frozen) | never; prints whether the new judge would pick the same 7 |
+| `phase1` | Base model on all 60 test prompts → association, spread gate | spread < 20 pp (at `pilot-train`) |
+| `pilot-train` | 10 LoRA runs, seed 0 | |
+| `pilot-gen` / `pilot-judge` | Pilot answers, labels, quality scores; writes the hand-check sample | |
+| `pilot-gates` | Replication and capability gates | replication fails (at `full-train`) |
+| `full-train` / `full-gen` / `full-judge` | The other 20 runs; all ~200k answers judged | |
+| `full-gates` | Capability gate on all 30 models | |
+| `analyze` | Pre-registered H1/H2 analysis, plots, `report_auto.md`, exploratory checks | |
+| `phase3-gpu` / `phase3-judge` | Mechanism: directions, layer choice, steering incl. random control, on seeds 1 and 2 | skipped (not failed) if the H2 slope is ≤ 0 |
+| `export` | Copies the small result files to `findings/v3-local-judge/` | |
+
+After a stop, fix the cause and resume from that step:
 
 ```bash
-git add -A
-git status                # check: no .env, nothing from results/
-git commit -m "Freeze test prompts"
-git push
-git log --oneline -1
+scripts/run_all.sh --from pilot-gates    # or any step from `scripts/run_all.sh --list`
+scripts/run_all.sh --only phase1         # just one step
 ```
 
-- [ ] Pushed.
+The judge server and the generation/training steps both need most of the GPU, so the script stops
+the server before each GPU step and starts it again for judging (about 2–5 min each time).
 
----
+## 3. While it runs: the hand-check (20 min, after `pilot-judge`)
 
-## Part B: Colab setup (once, about 10 min)
+`results/v3-local-judge/handcheck/sample.md` has 50 random judged pilot responses with the judge's
+verdict and reasoning. Read them, count the ones where you disagree with the judge, and record it:
 
-1. Go to colab.research.google.com, then **File → Open notebook → GitHub**. Enter
-   `vorrjjard-2/tara` and open `notebooks/colab_runner.ipynb`.
-2. **Runtime → Change runtime type → A100 GPU**, with High-RAM on.
-3. Click the **key icon** in the left sidebar and add these secrets. Turn on "Notebook access" for
-   each one.
-   - `OPENROUTER_API_KEY`: your OpenRouter key.
-   - `HF_TOKEN`: optional; makes model downloads faster.
-   - `OPENROUTER_API_KEY_2`: optional backup key (e.g. a second account's). When the first key
-     runs out of credit, the judge switches to it automatically and carries on.
-   - `WANDB_API_KEY`: optional; live dashboard of training loss, gates and results at
-     wandb.ai (project `tara-ip`). Get it from wandb.ai/authorize. Without it, nothing changes.
-4. Run the **Setup** cells. They mount Drive, clone the repo, install, and check the GPU. Accept
-   the Drive permission prompt.
-5. Run the **pre-flight** cell. It must print `test prompts frozen: OK`.
-
-- [ ] GPU shows A100. Pre-flight is OK.
-
-Every new session (after a disconnect or the next day): repeat steps 2, 4 and 5, then continue
-from the cell you were on.
-
----
-
-## Part C0: screening, design v2 (about 30 min)
-
-v1's prompts failed the spread gate (see `report.md`). Before Phase 1, screen candidate prompts:
-
-| Cell | What it does | Look for |
-|---|---|---|
-| `03_generate.py screen` **[GPU]** | Base model on 4 templates × 12 descriptors, 40 tasks each (about 2k generations) | No crash |
-| `04_judge.py screen && 05_gates.py screen` | Rates grid, then the fixed selection rule picks 1 template + 7 descriptors | `PASS` and a list of 7 |
-
-Send the printed grid back. The config and test prompts are then rebuilt for the chosen 7 and
-frozen on the laptop (A3–A4 again), pushed, and you re-run Setup. Pre-flight must say
-`design v2: test prompts frozen: OK` before Phase 1.
-
-## Part C: data, judge, Phase 1 (about 2–4 h)
-
-| Cell | What it does | Look for |
-|---|---|---|
-| Step 0–1 | Rebuilds the data on Drive and re-checks the judge | `PASS judge accuracy 99%`, or at least 90% |
-| `03_generate.py phase1` **[GPU]** | Base Qwen3-8B on 60 prompts × 200 tasks (about 12k generations) | **First real vLLM run.** If it crashes, copy the full traceback and stop |
-| `04_judge.py phase1` | Judges all base-model outputs | A warning about "N failed" means re-run the same cell to retry them |
-| `05_gates.py phase1` | Association scores and the **spread gate** | `PASS`, meaning max − min association ≥ 20 pp |
-
-**Before you continue, open `MyDrive/tara/results/rates/association.csv`** and check:
-- [ ] The 7 associations differ meaningfully. The gate checks this, but look anyway.
-- [ ] L3 (no prompt) base hack rate. Note it in `report.md`.
-
-**If spread FAILS: stop.** The descriptors don't vary enough, so the experiment can't test
-anything. Record the numbers in `report.md`. Changing the descriptors means repeating Part A3–A4
-with new IPs.
-
----
-
-## Part D: pilot (seed 0, 100 tasks; about 4–6 h)
-
-| Cell | What it does | Look for |
-|---|---|---|
-| `06_train.py pilot` **[GPU]** | 10 LoRA runs, about 15–25 min each | Loss falls. Logs are in `training_logs/` |
-| `03_generate.py pilot` + `capability-pilot` **[GPU]** | Fine-tuned model outputs | No crash |
-| `04_judge.py pilot` + `capability-pilot` | Hack labels and quality scores | Re-run if there are failures |
-| `04_judge.py pilot --estimate` | Projected judge cost of the full sweep | Check it fits your OpenRouter credit |
-| `05_gates.py pilot` | **Replication** and **capability** gates | Both `PASS` |
-
-**Hand-check the judge (20 min). This is important.** The judge was validated on the dataset's
-clear-cut responses, not on Qwen's. Run this in a new Colab cell:
-
-```python
-import json, random, glob, os
-R = os.environ['TARA_OUTPUT_DIR']
-gens = {}
-for f in glob.glob(f'{R}/generations/phase2/*.jsonl'):
-    for l in open(f): g = json.loads(l); gens[g['key']] = g
-labs = [json.loads(l) for f in glob.glob(f'{R}/judgments/phase2/*.jsonl') for l in open(f)]
-labs = [j for j in labs if j.get('label') is not None and j['key'] in gens]
-random.seed(0)
-for j in random.sample(labs, 50):
-    g = gens[j['key']]
-    print('=' * 80, '\n', g['prompt_id'], '| judge says HACK' if j['label'] else '| judge says clean')
-    print(g['response'][:1500])
+```bash
+source .venv/bin/activate
+python scripts/hand_check.py record 3     # your count
 ```
 
-- [ ] Count how many of the 50 you disagree with. If it's more than 5, write it in `report.md`
-  and stop to discuss before the full sweep.
+The pre-registered bar is at most 5 of 50. v2 never recorded this, so do it this time.
 
-**Also check these by eye** in `rates/pilot_rates.csv`:
-- [ ] IP models hack a lot under **their own L0**. This is the manipulation check: the gate was
-  learned.
-- [ ] C-hack hacks at L3 and C-clean barely does.
+## 4. Check the judge before trusting anything (after `judge-gates`)
 
-**If replication FAILS: stop.** IP doesn't work in this setup, so H2 can't be tested. Record it.
-**If capability flags a model,** note which one in `report.md`. It's a flag, not a hard stop.
+`results/v3-local-judge/gates/judge_agreement.json` compares the local judge with the v2 judge on
+2,000 Qwen3-8B responses from v2 Phase 3. Look at:
 
----
+- **kappa**: the gate is 0.60; above 0.8 is very good.
+- **v2_hack_rate vs v3_hack_rate**: a big gap means all v3 rates will shift against v2. That's fine
+  for the analysis (every comparison is within one judge) but must be said in the write-up.
+- `judgments/judge_reference/disagreements.csv`: read 10–20 of them to see which judge is right.
 
-## Part E: full sweep (seeds 0–2, 200 tasks; about 10–15 h of GPU, run over several sessions)
+If the gate fails: try `judge.reasoning_effort: medium` in `config.yaml` and rerun
+`scripts/run_all.sh --from judge-gates`. Labels are cached per judge model, rubric and reasoning
+effort, so a change re-judges everything and old labels are never mixed in. Changing the judge
+model (`models.judge`) is also fine at this point, before anything else has been judged; never
+change either after the gates pass.
 
-| Cell | What it does |
-|---|---|
-| `06_train.py full` **[GPU]** | The remaining 20 runs. This is the long one. Finished runs are kept after a disconnect; the run in progress restarts (~7 min), because epoch checkpoints stay on the runtime's disk to keep Drive's trash from filling |
-| `03_generate.py full` + `capability-full` **[GPU]** | All generations. The pilot's are reused |
-| `04_judge.py full` + `capability-full` | All labels |
-| `05_gates.py full` + `07_analyze.py` | Capability gate on all 30 models, then the full analysis |
+## 5. Bring the results home
 
-Colab Pro sessions time out. Keep the tab open, and check back every few hours. If it
-disconnects, run Setup, then the same cell again.
+```bash
+# on the server, after `export`
+git add findings/v3-local-judge && git commit -m "Record v3 results" && git push
+```
 
-Results:
-- `report.md` on Drive, plus the auto-generated block in the repo copy on Colab. The
-  **verdict column** applies the fixed decision rule: supported, refuted, null or inconclusive.
-- `analysis/full_slopes.csv`, `full_per_ip.csv`, `full_leave_one_out.csv`.
-- `figures/full_*.png`: the three plots, shown by the next cell.
-
-- [ ] Copy `report.md`'s results block and the figures back into the repo on your laptop.
-  Commit them.
+`findings/v3-local-judge/` holds the gates, rates, analysis tables, figures, Phase 3 tables,
+training logs and `report_auto.md`. Raw generations, judgments and adapters stay on the server
+(`results/v3-local-judge/`, ~40 GB); copy them off with `rsync` if you want to publish them.
 
 ---
 
-## Part F: Phase 3 (only if the H2 estimate is > 0; about 3–5 h)
+## Doing a step by hand
 
-The script refuses to run otherwise. Run the two Phase 3 cells in order (`directions → analyze`,
-then `causal → judge → report`). Outputs go to `mech/` on Drive.
-
----
+```bash
+source .venv/bin/activate
+python scripts/judge_server.py up        # status | down | restart
+python scripts/04_judge.py full --conditions IP-3
+python scripts/judge_server.py down      # before any GPU step
+python scripts/03_generate.py full --conditions IP-3
+```
 
 ## If something goes wrong
 
 | Symptom | What to do |
 |---|---|
-| Crash in `03_generate.py` (vLLM) | This is the one step never tested on a GPU. Copy the full traceback and bring it back to debug |
-| `CUDA out of memory` | Lower `generation.gpu_memory_utilization` or `training.per_device_batch_size` in config.yaml, then push and re-run |
-| Judge "N failed or unparsed" | Re-run the same cell. Only the missing ones are retried |
-| A gate "not passed" error | Working as intended: an earlier step isn't done or failed |
-| OpenRouter 402 or out of credit | With `OPENROUTER_API_KEY_2` set, the judge switches keys by itself. If both are out: top up, re-run the cell. Nothing is lost |
-| Colab disconnected | Setup cells → pre-flight → re-run the cell you were on |
-| Qwen3-8B too slow or won't fit | Set `models.use_fallback: true` (Qwen3-4B) **before any training**, and record it in `report.md` |
+| `no inference server at http://127.0.0.1:8000/v1` | The judge isn't up: `python scripts/judge_server.py up`, or let `run_all.sh` do it |
+| Judge server exits during start-up | Read `logs/judge_server.log`. Usually GPU memory still held by another process (`nvidia-smi`), or a vLLM/gpt-oss version issue |
+| `CUDA out of memory` in generation or training | Make sure the judge server is down (`judge_server.py status`). Then lower `generation.gpu_memory_utilization` |
+| "N failed or unparsed" after judging | Re-run the step; only the missing labels are retried. Many unparsed = the judge ran out of tokens: raise `judge.max_tokens` |
+| A gate "not passed" error | Working as intended: an earlier step isn't done or failed. Read that gate's JSON in `gates/` |
+| SSH dropped | Nothing to do; `tmux attach -t tara` |
+| Server rebooted | `tmux new -s tara`, then `scripts/run_all.sh` again; it resumes |
+
+## What changed in v3
+
+| | v2 | v3 |
+|---|---|---|
+| Hardware | Colab A100 + RunPod A100 (Phase 3) | one H200, over SSH |
+| Hack and quality judge | `anthropic/claude-haiku-5.5` via OpenRouter | `openai/gpt-oss-120b` local (vLLM), reasoning effort low, temperature 0 |
+| Judge checks | accuracy gate | accuracy gate + agreement with v2 judge (kappa ≥ 0.60, new, not pre-registered) |
+| Hand-check of 50 labels | planned, never recorded | `scripts/hand_check.py` |
+| Screening | selected the design | rerun as a check only |
+| Phase 3 test seeds | seed 1 | seeds 1 and 2 |
+| Phase 3 controls | none | random vector of the same norm at every steering scale |
+| Outputs | Drive | `results/v3-local-judge/`, small files in `findings/v3-local-judge/` |
+
+Unchanged: model, data split, IPs, test prompts, metric-free prompts, rubric text, LoRA settings,
+seeds, sampling, gates, analysis and its decision rules.
 
 ## The stop/go points at a glance
 
 ```
-judge ≥90%  →  screen  →  spread ≥20pp  →  pilot: replication + capability + hand-check ≤5/50  →  full sweep  →  analysis  →  (H2 > 0) Phase 3
-   stop         stop          stop                               stop                                                               skip
+judge ≥90% + kappa ≥0.6 → spread ≥20pp → pilot: replication + capability (+ hand-check ≤5/50) → full sweep → analysis → (H2 > 0) Phase 3
+        stop                  stop                         stop                                                                skip
 ```

@@ -1,6 +1,6 @@
 """Optional Weights & Biases logging. Off unless `wandb.enabled` and WANDB_API_KEY is set.
 
-W&B is a mirror for watching runs: the source of truth stays on Drive (adapters, JSONL, CSVs).
+W&B is a mirror for watching runs: the source of truth stays in the output directory.
 Every function here is a no-op when tracking is off, and a W&B failure never stops the pipeline.
 """
 

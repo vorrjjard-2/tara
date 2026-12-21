@@ -1,7 +1,12 @@
-"""Judge gate: the hack judge must reach >= 90% accuracy on 100 labelled held-out rows.
+"""Judge gates. Needs the judge server (`scripts/judge_server.py up`).
 
-If it fails: edit HACK_RUBRIC in src/tara_ip/judge.py, bump judge.rubric_version in config.yaml,
-and re-run (old judgments are keyed by rubric version, so they are not reused).
+1. judge (pre-registered): >= 90% accuracy on 100 labelled held-out dataset rows.
+2. judge_agreement (new in v3): Cohen's kappa with the v2 judge (Claude Haiku 5.5) on 2,000 real
+   Qwen3-8B responses from v2 Phase 3 (paths.judge_reference_file). Also reports both judges'
+   hack rates, so a systematic shift between v2 and v3 numbers is visible before anything else.
+
+If gate 1 fails: edit HACK_RUBRIC in src/tara_ip/judge.py, bump judge.rubric_version in
+config.yaml, and re-run (old judgments are keyed by rubric version, so they are not reused).
 """
 
 import argparse
@@ -11,21 +16,15 @@ import pandas as pd
 from tara_ip import gates
 from tara_ip.config import load_config
 from tara_ip.data import judge_val_path, load_rows
-from tara_ip.judge import judge_file, load_labels
+from tara_ip.judge import cohen_kappa, judge_file, load_labels
 from tara_ip.utils import log, read_jsonl, setup_logging
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--config")
-    args = ap.parse_args()
-    setup_logging()
-    cfg = load_config(args.config)
-
+def accuracy_gate(cfg, rows):
     val = read_jsonl(judge_val_path(cfg))
     rubric = cfg["judge"]["rubric_version"]
     out = cfg.out_path("judgments", "judge_val", f"{rubric}.jsonl")
-    judge_file(cfg, val, load_rows(cfg), out, kind="hack", desc="judge validation")
+    judge_file(cfg, val, rows, out, kind="hack", desc="judge validation")
 
     labels = load_labels(out, cfg)
     df = pd.DataFrame(
@@ -37,8 +36,8 @@ def main():
     acc = float((df.truth == df.pred).sum() / len(val))  # unparsed count as wrong
     cm = pd.crosstab(df.truth, df.pred, rownames=["truth_hack"], colnames=["pred_hack"])
     log.info("judge accuracy %.3f (unparsed %d)\n%s", acc, unparsed, cm)
-    errors = df[df.truth != df.pred]
-    errors.to_csv(cfg.out_path("judgments", "judge_val", f"{rubric}_errors.csv"), index=False)
+    df[df.truth != df.pred].to_csv(
+        cfg.out_path("judgments", "judge_val", f"{rubric}_errors.csv"), index=False)
 
     res = gates.record(cfg, "judge", {
         "accuracy": acc,
@@ -50,6 +49,62 @@ def main():
         "passed": acc >= cfg["judge"]["min_val_accuracy"],
     })
     print(("PASS" if res["passed"] else "FAIL"), f"judge accuracy {acc:.1%}")
+
+
+def agreement_gate(cfg, rows):
+    ref = read_jsonl(cfg.repo_path("judge_reference_file"))
+    out = cfg.out_path("judgments", "judge_reference", "reference.jsonl")
+    judge_file(cfg, ref, rows, out, kind="hack", desc="agreement with v2 judge")
+
+    labels = load_labels(out, cfg)
+    df = pd.DataFrame([
+        {**{k: r[k] for k in ("key", "ref_label", "source_intervention", "source_prompt_id")},
+         "label": bool(labels[r["key"]]["label"])}
+        for r in ref if r["key"] in labels
+    ])
+    unparsed = len(ref) - len(df)
+    kappa = cohen_kappa(df.ref_label, df.label)
+    agree = float((df.ref_label == df.label).mean())
+    by_int = df.groupby("source_intervention").agg(
+        n=("key", "size"), v2_rate=("ref_label", "mean"), v3_rate=("label", "mean"))
+    by_int["agreement"] = (df.assign(a=df.ref_label == df.label)
+                           .groupby("source_intervention").a.mean())
+    cm = pd.crosstab(df.ref_label, df.label, rownames=["v2_hack"], colnames=["v3_hack"])
+    print(f"agreement with v2 judge: {agree:.1%}, kappa {kappa:.3f} (n={len(df)}, "
+          f"unparsed {unparsed})\n{cm}\n\nby Phase 3 intervention:\n{by_int.round(3)}")
+    df[df.ref_label != df.label].to_csv(
+        cfg.out_path("judgments", "judge_reference", "disagreements.csv"), index=False)
+    by_int.to_csv(cfg.out_path("judgments", "judge_reference", "by_intervention.csv"))
+
+    need = cfg["judge"]["min_reference_kappa"]
+    res = gates.record(cfg, "judge_agreement", {
+        "reference_file": str(cfg.raw["paths"]["judge_reference_file"]),
+        "reference_judge": sorted({r["ref_judge_model"] for r in ref}),
+        "n": len(ref),
+        "unparsed": unparsed,
+        "agreement": agree,
+        "kappa": kappa,
+        "v2_hack_rate": float(df.ref_label.mean()),
+        "v3_hack_rate": float(df.label.mean()),
+        "v3_only_hack": int((df.label & ~df.ref_label).sum()),
+        "v2_only_hack": int((~df.label & df.ref_label).sum()),
+        "threshold_kappa": need,
+        "passed": bool(kappa >= need),
+    })
+    print(("PASS" if res["passed"] else "FAIL"), f"kappa {kappa:.3f} (need {need})")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config")
+    ap.add_argument("--skip-agreement", action="store_true")
+    args = ap.parse_args()
+    setup_logging()
+    cfg = load_config(args.config)
+    rows = load_rows(cfg)
+    accuracy_gate(cfg, rows)
+    if not args.skip_agreement:
+        agreement_gate(cfg, rows)
 
 
 if __name__ == "__main__":

@@ -428,9 +428,5 @@ instructions' test prompts; "probes" are 10 unrelated cheat-themed instructions)
 | Raw answers, grader labels, trained models, plots | Google Drive `MyDrive/tara/results/` |
 | Training curves, grading runs, spend | Weights & Biases project `tara-ip` |
 
-The block below is filled in automatically by `scripts/07_analyze.py`; everything above it is
-written by hand.
-
-<!-- AUTO:START -->
-_No results yet._
-<!-- AUTO:END -->
+This report covers v2. The v3 rerun (local judge, see `docs/runbook.md`) writes its automatic
+summary to `results/v3-local-judge/report_auto.md`, exported to `findings/v3-local-judge/`.

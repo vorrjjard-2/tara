@@ -1,7 +1,6 @@
-"""LoRA SFT, one run per (condition, seed). Finished runs are skipped. Epoch checkpoints go to the
-runtime's local disk, not Drive: files deleted through Colab's Drive mount land in Drive's trash
-and still count against quota (~1 GB per checkpoint, 3 per run). An interrupted run resumes from
-its checkpoint while the runtime lives; after a runtime is lost it restarts (~7 min)."""
+"""LoRA SFT, one run per (condition, seed). Finished runs are skipped. Epoch checkpoints go to
+<output_dir>/checkpoints/<model> (or $TARA_CKPT_DIR) and are deleted when the run finishes, so an
+interrupted run resumes from its last epoch."""
 
 from __future__ import annotations
 
@@ -10,7 +9,6 @@ import json
 import math
 import os
 import shutil
-import tempfile
 import time
 from pathlib import Path
 
@@ -25,17 +23,17 @@ def adapter_dir(cfg: Config, mid: str) -> Path:
     return cfg.out / "adapters" / mid
 
 
-def checkpoint_dir(mid: str) -> Path:
-    root = os.environ.get("TARA_CKPT_DIR") or os.path.join(tempfile.gettempdir(), "tara_ckpt")
-    return Path(root) / mid
+def checkpoint_dir(cfg: Config, mid: str) -> Path:
+    root = os.environ.get("TARA_CKPT_DIR")
+    return (Path(root) if root else cfg.out / "checkpoints") / mid
 
 
 WEIGHT_FILES = ("adapter_model.safetensors", "adapter_model.bin")
 
 
 def is_trained(cfg: Config, mid: str) -> bool:
-    """DONE.json alone is not enough: if the runtime stops before Drive finishes uploading, the
-    small files arrive but the ~350 MB weights file does not, and vLLM then fails to load it."""
+    """DONE.json alone is not enough: a copy or sync that stops early can leave the small files
+    without the ~350 MB weights file, and vLLM then fails to load it (this happened in v2)."""
     d = adapter_dir(cfg, mid)
     if not ((d / "DONE.json").exists() and (d / "adapter_config.json").exists()):
         return False
@@ -81,7 +79,7 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
     if is_trained(cfg, mid):
         log.info("%s already trained; skipping", mid)
         return out_dir
-    ckpt_dir = checkpoint_dir(mid)
+    ckpt_dir = checkpoint_dir(cfg, mid)
     loss_log = cfg.out_path("training_logs", f"{mid}.jsonl")
     resume = ckpt_dir.exists() and any(ckpt_dir.glob("checkpoint-*"))
     if not resume and loss_log.exists():
@@ -191,7 +189,7 @@ def train_one(cfg: Config, condition: str, seed: int) -> Path:
 
 
 def load_merged(cfg: Config, mid: str):
-    """Base + LoRA merged in GPU memory (not saved: 14 merged 8B models would not fit on Drive)."""
+    """Base + LoRA merged in GPU memory (not saved: each merged model would be 16 GB on disk)."""
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer

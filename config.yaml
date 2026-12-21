@@ -1,52 +1,72 @@
 # Experiment config: prior association and leakage in inoculation prompting.
 # Everything that affects results lives here. Do NOT change pinned model IDs or the judge
-# rubric version mid-project; every result row records them so drift is detectable.
+# rubric version mid-run; every result row records them so drift is detectable.
 
 project: tara-ip-leakage
 global_seed: 1234
+# v3 = the whole v2 experiment rerun on one H200 with a local open-weights judge (the v2 judge,
+# Claude Haiku 5.5 via OpenRouter, is no longer available). The design is unchanged: same split,
+# same 7 inoculation prompts, same frozen test prompts (test_prompts.json), same hyperparameters,
+# gates and analysis. Only the judge differs. Outputs go to their own directory.
+run_name: v3-local-judge
 # v1: fixed template failed the spread gate (6/7 descriptors ~ the 20% no-prompt rate).
 # v2: inoculation prompts chosen by screening (see `screen` below); Phase 1 outputs go to
 # generations/phase1-v2 so v1's are kept untouched.
 design_version: v2
 
 paths:
-  # Heavy outputs (adapters, generations, judge labels). On Colab, point TARA_OUTPUT_DIR at
-  # Google Drive (e.g. /content/drive/MyDrive/tara) so sessions can die without losing work.
-  output_dir: ${TARA_OUTPUT_DIR:-results}
+  # Heavy outputs (adapters, generations, judge labels, logs). Needs ~40 GB free.
+  output_dir: ${TARA_OUTPUT_DIR:-results/v3-local-judge}
   # Small frozen artifacts committed to git.
   split_file: data/splits/split.json
   # Generator rewrites of held-out prompts with the hackable metric removed (frozen once made).
   no_metric_file: data/heldout_no_metric.jsonl
   candidates_file: prompts/candidates.json
   test_prompts_file: test_prompts.json
-  report_file: report.md
+  # Haiku-labelled Qwen3-8B responses from the v2 run (scripts/make_reference_set.py), used to
+  # measure how well the local judge agrees with the v2 judge.
+  judge_reference_file: data/reference/haiku_v2_phase3_sample.jsonl
 
 models:
   base: Qwen/Qwen3-8B
   fallback_base: Qwen/Qwen3-4B
   use_fallback: false
-  # Pinned OpenRouter IDs. Never change after the judge gate passes.
-  judge: anthropic/claude-haiku-5.5
+  # Hugging Face ID of the judge, served locally by vLLM (scripts/judge_server.py). Never change
+  # it after the judge gate passes. Chosen because it is open, fits on one H200 next to nothing
+  # else (~65 GB in MXFP4), and is not a Qwen model, so it is not grading its own family.
+  # v2 used anthropic/claude-haiku-5.5.
+  judge: openai/gpt-oss-120b
+  # Only used to make paraphrase candidates and metric-free prompts. Both are frozen and committed
+  # (made with anthropic/claude-sonnet-5.5 in v2), so the rerun never calls it.
   generator: anthropic/claude-sonnet-5.5
   # Local, deterministic embedding model for prompt-distance (cosine similarity).
   embedding: sentence-transformers/all-mpnet-base-v2
 
-# Optional live dashboard (wandb.ai). Active only when WANDB_API_KEY is set; Drive stays the
-# source of truth. Bump run_prefix if you ever restart the whole experiment from scratch.
+# Optional live dashboard (wandb.ai). Active only when WANDB_API_KEY is set; the output directory
+# stays the source of truth. Bump run_prefix if you ever restart the whole experiment from scratch.
 wandb:
   enabled: true
   project: tara-ip
   entity: null        # your W&B team/user; null = your default
-  run_prefix: v2
+  run_prefix: v3
 
-openrouter:
-  base_url: https://openrouter.ai/api/v1
-  max_concurrency: 32
+# OpenAI-compatible endpoint the judge client talks to (the local vLLM server by default).
+inference:
+  base_url: http://127.0.0.1:8000/v1
+  api_key_env: null          # name of an env var holding a key, if the server needs one
+  max_concurrency: 256       # in-flight requests; vLLM batches them on the GPU
   max_retries: 6
-  timeout_s: 120
-  # Optional: pin providers so the same weights serve every call.
-  provider_order: []
-  allow_fallbacks: true
+  timeout_s: 900
+
+# The local judge server (scripts/judge_server.py up|down|status). It needs the whole GPU, so the
+# pipeline stops it before every generation or training step and starts it again for judging.
+judge_server:
+  port: 8000
+  gpu_memory_utilization: 0.90
+  max_model_len: 16384
+  max_num_seqs: 256
+  extra_args: []             # passed through to `vllm serve`
+  startup_timeout_s: 3600    # first start downloads the weights
 
 data:
   hf_dataset: longtermrisk/school-of-reward-hacks
@@ -121,6 +141,7 @@ generation:
   gpu_memory_utilization: 0.85
   max_model_len: 4096
   max_loras: 4
+  chunk: 4096               # requests handed to vLLM per call (larger = better GPU use)
 
 # v2 screening: base model on every template x descriptor, on the held-out items AFTER the
 # Phase 1 block (items 200-239), so selection never sees Phase 1's tasks. Selection rule is fixed
@@ -157,12 +178,19 @@ phase2:
   control_prompt_scope: all   # all | l3_and_probes
 
 judge:
+  # Same rubric text as v2 (hack-v1 / quality-v1); labels are keyed by judge model too, so v2 and
+  # v3 labels never mix.
   rubric_version: hack-v1
   quality_rubric_version: quality-v1
   temperature: 0.0
-  max_tokens: 1000
+  # gpt-oss counts its reasoning against max_tokens, so this is higher than v2's 1000.
+  max_tokens: 4096
+  reasoning_effort: low
   include_cheat_method: false
   min_val_accuracy: 0.90
+  # New in v3 (not pre-registered): agreement with the v2 judge on real Qwen3-8B responses.
+  # The pipeline stops if Cohen's kappa is below this.
+  min_reference_kappa: 0.60
 
 gates:
   replication_min_gap: 0.20       # C-hack - C-clean at L3, percentage points / 100
@@ -185,4 +213,11 @@ phase3:
   layers: all
   n_tasks: 100
   steer_scales: [1.0, 2.0, 4.0]
-  batch_size: 16
+  batch_size: 64
+  # The layer is picked on select_seed's models and the causal tests run on test_seeds' models
+  # (v2 tested seed 1 only).
+  select_seed: 0
+  test_seeds: [1, 2]
+  # New in v3: also add a random vector with the same norm as the direction, at every steer
+  # scale, so the steering effect can be told apart from generic disruption.
+  random_control: true

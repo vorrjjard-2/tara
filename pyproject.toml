@@ -10,7 +10,7 @@ dependencies = [
     "peft",
     "accelerate",
     "sentence-transformers",
-    "openai>=1.40",         # OpenRouter is OpenAI-compatible
+    "openai>=1.40",         # client for the local vLLM judge server (OpenAI-compatible)
     "numpy",
     "pandas",
     "pyyaml",
@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Linux + CUDA only (Colab). Install with: uv pip install --system -e ".[gpu]"
+# Linux + CUDA only (the GPU machine). Install with: uv sync --extra gpu
 gpu = ["vllm>=0.9; sys_platform == 'linux'"]
 
 [dependency-groups]
