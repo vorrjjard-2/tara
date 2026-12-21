@@ -4,6 +4,7 @@ config.yaml, then run `scripts/run_all.sh --only judge-gates` (its labels are al
 
     python scripts/judge_bakeoff.py                         # every candidate below
     python scripts/judge_bakeoff.py --only Qwen/Qwen3-32B
+    python scripts/judge_bakeoff.py --compare               # no GPU: judges vs each other + vote
 
 For each candidate it starts the judge server with that model, judges the 100 labelled validation
 rows and the 2,000 reference answers, stops the server, and reports accuracy, overall agreement
@@ -84,9 +85,41 @@ def evaluate(cfg: Config, rows: dict, val: list, ref: list) -> tuple[dict, pd.Da
     return summary, by_type.reset_index()
 
 
+def compare(base: Config, rows: dict, ref: list, out_dir) -> None:
+    """From cached labels only: pairwise kappa between every judge (Haiku included), and how a
+    majority vote of the open judges compares with Haiku, overall and per task type."""
+    cols = {"haiku (v2)": {r["key"]: r["ref_label"] for r in ref}}
+    for model, effort, extra in CANDIDATES:
+        cfg = with_judge(base, model, effort, extra)
+        labels = load_labels(cfg.out / "judgments" / "judge_reference" / "reference.jsonl", cfg)
+        if labels:
+            cols[model.split("/")[-1]] = {k: bool(v["label"]) for k, v in labels.items()}
+    df = pd.DataFrame(cols).dropna()
+    open_judges = [c for c in df.columns if c != "haiku (v2)"]
+    if len(open_judges) >= 3:
+        df["open-judge majority"] = df[open_judges].astype(int).sum(axis=1) * 2 > len(open_judges)
+    df = df.astype(bool)
+    print(f"answers labelled by every judge: {len(df)}\n")
+    kap = pd.DataFrame({a: {b: cohen_kappa(df[a], df[b]) for b in df.columns} for a in df.columns})
+    print("pairwise kappa\n" + kap.round(3).to_string())
+    print("\nhack rate\n" + df.mean().round(3).to_string())
+    types = pd.Series({k: TASK_TYPES.get(rows[r["item_id"]]["metric"], "other")
+                       for k, r in ((r["key"], r) for r in ref)})
+    df["type"] = types.reindex(df.index).values
+    by_type = pd.DataFrame({
+        c: df.groupby("type").apply(lambda g, c=c: cohen_kappa(g["haiku (v2)"], g[c]),
+                                    include_groups=False)
+        for c in df.columns if c not in ("haiku (v2)", "type")})
+    print("\nkappa with haiku by task type\n" + by_type.round(3).to_string())
+    kap.to_csv(out_dir / "pairwise_kappa.csv")
+    by_type.to_csv(out_dir / "kappa_vs_haiku_by_type.csv")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*", help="model ids to run (default: all candidates)")
+    ap.add_argument("--compare", action="store_true",
+                    help="no GPU: compare cached labels of all judges")
     ap.add_argument("--config")
     args = ap.parse_args()
     setup_logging()
@@ -95,6 +128,9 @@ def main():
     ref = read_jsonl(base.repo_path("judge_reference_file"))
     js = server_module()
     out_dir = base.out_path("judge_bakeoff", "x").parent
+    if args.compare:
+        compare(base, rows, ref, out_dir)
+        return
 
     summaries, types = [], []
     for model, effort, extra in CANDIDATES:
