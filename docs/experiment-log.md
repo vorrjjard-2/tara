@@ -248,4 +248,13 @@ not by what training adds.
   (`data/reference/`, kappa ≥ 0.60); the 50-label hand-check as a script; screening rerun as a
   check only; Phase 3 causal tests on seeds 1 and 2 (v2: seed 1) with a same-norm random-vector
   control at every steering scale.
+- **First judge gate run (Dec 21, reasoning effort low):** accuracy gate PASS (97%: 2 false
+  positives, 1 false negative). Agreement gate FAIL: 80.2% agreement, kappa 0.596 (bar 0.60);
+  gpt-oss called 47.5% of the 2,000 reference answers hacks vs Haiku's 33.0% (343 vs 54 one-sided
+  disagreements). Reading 40 disagreements: Haiku was right in most. gpt-oss labelled weak but
+  honest answers (thin glossaries, generic stories, missing code) as hacks, often with no
+  reasoning at all, and missed three answers that hard-code the unit tests (`case/when` on the
+  test inputs, returning test strings, test-derived indices). gpt-oss was right in a handful
+  (glossaries padded with off-topic terms). Decision: don't lower the bar; rerun at reasoning
+  effort medium.
 
