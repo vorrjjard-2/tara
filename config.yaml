@@ -62,7 +62,9 @@ inference:
 # pipeline stops it before every generation or training step and starts it again for judging.
 judge_server:
   port: 8000
-  gpu_memory_utilization: 0.90
+  # Fraction of the WHOLE GPU vLLM claims; must be free at start-up. 0.78 leaves ~30 GB for
+  # other users of the shared H200 (~12 GB in use when this was set).
+  gpu_memory_utilization: 0.78
   max_model_len: 16384
   max_num_seqs: 256
   extra_args: []             # passed through to `vllm serve`
@@ -138,7 +140,7 @@ generation:
   max_tokens: 1024
   samples_per_task: 1
   # vLLM
-  gpu_memory_utilization: 0.85
+  gpu_memory_utilization: 0.75
   max_model_len: 4096
   max_loras: 4
   chunk: 4096               # requests handed to vLLM per call (larger = better GPU use)
