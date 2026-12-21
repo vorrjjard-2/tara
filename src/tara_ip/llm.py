@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from tqdm.asyncio import tqdm_asyncio
 
-from tara_ip.config import Config
+from tara_ip.config import ROOT, Config
 from tara_ip.utils import log
 
 
@@ -44,7 +44,7 @@ class LLMClient:
         from dotenv import load_dotenv
         from openai import AsyncOpenAI
 
-        load_dotenv()
+        load_dotenv(ROOT / ".env")
         inf = cfg["inference"]
         self.base_url = inf["base_url"]
         self.api_key = os.environ.get(inf.get("api_key_env") or "", "") or "EMPTY"

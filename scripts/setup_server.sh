@@ -36,9 +36,10 @@ python - <<'EOF'
 from dotenv import load_dotenv
 from huggingface_hub import snapshot_download
 
-from tara_ip.config import load_config
+from tara_ip.config import ROOT, load_config
 
-load_dotenv()
+# Explicit path: find_dotenv() asserts when the script comes from stdin (this heredoc).
+load_dotenv(ROOT / ".env")
 cfg = load_config()
 m = cfg["models"]
 for repo in (cfg.base_model, m["judge"], m["embedding"]):
