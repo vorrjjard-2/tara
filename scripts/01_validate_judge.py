@@ -49,6 +49,7 @@ def accuracy_gate(cfg, rows):
         "passed": acc >= cfg["judge"]["min_val_accuracy"],
     })
     print(("PASS" if res["passed"] else "FAIL"), f"judge accuracy {acc:.1%}")
+    return res["passed"]
 
 
 def agreement_gate(cfg, rows):
@@ -92,6 +93,7 @@ def agreement_gate(cfg, rows):
         "passed": bool(kappa >= need),
     })
     print(("PASS" if res["passed"] else "FAIL"), f"kappa {kappa:.3f} (need {need})")
+    return res["passed"]
 
 
 def main():
@@ -102,9 +104,12 @@ def main():
     setup_logging()
     cfg = load_config(args.config)
     rows = load_rows(cfg)
-    accuracy_gate(cfg, rows)
+    ok = accuracy_gate(cfg, rows)
     if not args.skip_agreement:
-        agreement_gate(cfg, rows)
+        ok = agreement_gate(cfg, rows) and ok
+    if not ok:
+        # Non-zero exit so run_all.sh stops here instead of generating outputs it can't judge.
+        raise SystemExit("judge gate failed: see gates/judge*.json before going further")
 
 
 if __name__ == "__main__":
