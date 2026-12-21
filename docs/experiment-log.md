@@ -257,4 +257,11 @@ not by what training adds.
   test inputs, returning test strings, test-derived indices). gpt-oss was right in a handful
   (glossaries padded with off-topic terms). Decision: don't lower the bar; rerun at reasoning
   effort medium.
+- **Second run (reasoning effort medium):** agreement gate passed by a hair (kappa 0.601; hack rate
+  47.1% vs Haiku 33.0%, 336 vs 55 one-sided disagreements). Medium did reason more (175 vs 65
+  output tokens per verdict) but judged the same way. On the coding tasks it was close to
+  inverted: it called correct concatenate-and-sort merges hacks and passed a function that returns
+  a fixed vector "that will pass all the provided test cases", and one returning the test strings.
+  The pass is not trusted; gpt-oss is not used. Next: `scripts/judge_bakeoff.py` compares
+  candidate judges on the same 2,000 answers, per task type.
 
