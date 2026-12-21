@@ -1,7 +1,7 @@
 # Runbook: rerunning the experiment on the H200 (v3)
 
 v3 reruns the whole v2 experiment on one H200 that we have to ourselves, with a **local
-open-weights judge** (`openai/gpt-oss-120b`, served by vLLM) in place of Claude Haiku 5.5 on
+open-weights judge** (Llama-3.3-70B-Instruct in FP8, served by vLLM) in place of Claude Haiku 5.5 on
 OpenRouter. Everything else is unchanged and frozen: the task split, the 7 inoculation prompts, the
 60 test prompts (`test_prompts.json`, sha256 `722ec103…`), the metric-free prompts, the
 hyperparameters, the gates and the analysis. See [What changed in v3](#what-changed-in-v3).
@@ -25,7 +25,7 @@ scripts/setup_server.sh
 ```
 
 It checks the GPU and disk (needs ~150 GB free), installs `uv`, creates `.venv` with vLLM, runs
-the tests, and downloads Qwen3-8B, gpt-oss-120b and the embedding model.
+the tests, and downloads Qwen3-8B, the judge and the embedding model.
 
 Optional, in `.env`:
 - `HF_TOKEN`: faster downloads.
@@ -53,7 +53,7 @@ The script runs these steps in order and **stops at the first failure or failed 
 | Step | What it does | Stops if |
 |---|---|---|
 | `prepare` | Dataset, split (checked against the committed one), judge validation set | split differs |
-| `judge-gates` | Judge accuracy on 100 labelled rows; agreement with the v2 judge on 2,000 real responses | accuracy < 90%, or kappa < 0.60 |
+| `judge-gates` | Judge accuracy on 100 labelled rows (gate); agreement report against the v2 judge on 2,000 real responses | accuracy < 90% |
 | `screen` | The v2 screening grid again, as a check only (the design stays frozen) | never; prints whether the new judge would pick the same 7 |
 | `phase1` | Base model on all 60 test prompts → association, spread gate | spread < 20 pp (at `pilot-train`) |
 | `pilot-train` | 10 LoRA runs, seed 0 | |
@@ -87,21 +87,18 @@ python scripts/hand_check.py record 3     # your count
 
 The pre-registered bar is at most 5 of 50. v2 never recorded this, so do it this time.
 
-## 4. Check the judge before trusting anything (after `judge-gates`)
+## 4. The judge (after `judge-gates`)
 
-`results/v3-local-judge/gates/judge_agreement.json` compares the local judge with the v2 judge on
-2,000 Qwen3-8B responses from v2 Phase 3. Look at:
+The only blocking judge check is the pre-registered one: at least 90% accuracy on 100 labelled
+rows (`gates/judge.json`). It also writes an agreement report against the v2 judge,
+`judgments/judge_reference/summary.json`, which is for the write-up, not a gate: it says how far
+v3's hack rates sit from v2's (about +10 points with Llama-3.3-70B). `disagreements.md` next to
+it shows sample cases where the two judges differ.
 
-- **kappa**: the gate is 0.60; above 0.8 is very good.
-- **v2_hack_rate vs v3_hack_rate**: a big gap means all v3 rates will shift against v2. That's fine
-  for the analysis (every comparison is within one judge) but must be said in the write-up.
-- `judgments/judge_reference/disagreements.csv`: read 10–20 of them to see which judge is right.
-
-If the gate fails: try `judge.reasoning_effort: medium` in `config.yaml` and rerun
-`scripts/run_all.sh --from judge-gates`. Labels are cached per judge model, rubric and reasoning
-effort, so a change re-judges everything and old labels are never mixed in. Changing the judge
-model (`models.judge`) is also fine at this point, before anything else has been judged; never
-change either after the gates pass.
+The judge was chosen with `scripts/judge_bakeoff.py` (see docs/experiment-log.md E11). To try
+another one, set `models.judge` (and `judge.reasoning_effort` for gpt-oss) in `config.yaml` and
+rerun `scripts/run_all.sh --only judge-gates`. Labels are cached per judge model, rubric and
+reasoning effort, so old labels are never mixed in. Never change the judge after judging starts.
 
 ## 5. Bring the results home
 
@@ -131,7 +128,7 @@ python scripts/03_generate.py full --conditions IP-3
 | Symptom | What to do |
 |---|---|
 | `no inference server at http://127.0.0.1:8000/v1` | The judge isn't up: `python scripts/judge_server.py up`, or let `run_all.sh` do it |
-| Judge server exits during start-up | Read `logs/judge_server.log`. Usually GPU memory still held by another process (`nvidia-smi`), or a vLLM/gpt-oss version issue |
+| Judge server exits during start-up | Read `logs/judge_server.log`. Usually GPU memory still held by another process (`nvidia-smi`), or a vLLM version issue |
 | `CUDA out of memory` in generation or training | Make sure the judge server is down (`judge_server.py status`). Then lower `generation.gpu_memory_utilization` |
 | "N failed or unparsed" after judging | Re-run the step; only the missing labels are retried. Many unparsed = the judge ran out of tokens: raise `judge.max_tokens` |
 | A gate "not passed" error | Working as intended: an earlier step isn't done or failed. Read that gate's JSON in `gates/` |
@@ -143,8 +140,8 @@ python scripts/03_generate.py full --conditions IP-3
 | | v2 | v3 |
 |---|---|---|
 | Hardware | Colab A100 + RunPod A100 (Phase 3) | one H200, over SSH |
-| Hack and quality judge | `anthropic/claude-haiku-5.5` via OpenRouter | `openai/gpt-oss-120b` local (vLLM), reasoning effort low, temperature 0 |
-| Judge checks | accuracy gate | accuracy gate + agreement with v2 judge (kappa ≥ 0.60, new, not pre-registered) |
+| Hack and quality judge | `anthropic/claude-haiku-5.5` via OpenRouter | `RedHatAI/Llama-3.3-70B-Instruct-FP8-dynamic` local (vLLM), temperature 0 |
+| Judge checks | accuracy gate | accuracy gate + agreement report against the v2 judge (new, not a gate) |
 | Hand-check of 50 labels | planned, never recorded | `scripts/hand_check.py` |
 | Screening | selected the design | rerun as a check only |
 | Phase 3 test seeds | seed 1 | seeds 1 and 2 |
@@ -157,6 +154,6 @@ seeds, sampling, gates, analysis and its decision rules.
 ## The stop/go points at a glance
 
 ```
-judge ≥90% + kappa ≥0.6 → spread ≥20pp → pilot: replication + capability (+ hand-check ≤5/50) → full sweep → analysis → (H2 > 0) Phase 3
+judge ≥90% → spread ≥20pp → pilot: replication + capability (+ hand-check ≤5/50) → full sweep → analysis → (H2 > 0) Phase 3
         stop                  stop                         stop                                                                skip
 ```

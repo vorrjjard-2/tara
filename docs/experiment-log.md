@@ -286,4 +286,8 @@ not by what training adds.
   becomes a judge-robustness check. Judge noise of this size attenuates differences between
   conditions rather than creating them, unless it is correlated with condition (watch: models
   trained on hacks also write lower-quality answers).
+- **Revised decision (same day):** the agreement check is dropped as a gate and kept as a report.
+  v3 is a fresh run, so matching the v2 judge is not a requirement; the blocking judge check is
+  the pre-registered one (>= 90% on the 100 labelled rows), which Llama-3.3-70B passes at 100%.
+  The agreement numbers stay in the write-up as the v2-vs-v3 rate shift.
 

@@ -8,8 +8,7 @@ from tara_ip import tracking
 from tara_ip.config import Config
 from tara_ip.utils import read_json, write_json
 
-# judge_agreement is new in v3: agreement of the local judge with the v2 judge (Haiku).
-GATES = ("judge", "judge_agreement", "spread", "replication", "capability")
+GATES = ("judge", "spread", "replication", "capability")
 
 
 def gate_path(cfg: Config, name: str):
@@ -46,9 +45,8 @@ def require(cfg: Config, name: str, override: bool = False) -> None:
 
 
 def require_judge(cfg: Config, override: bool = False) -> None:
-    """Both judge checks must pass before any experiment output is judged."""
+    """The judge gate must pass, for the current judge settings, before any output is judged."""
     require(cfg, "judge", override)
-    require(cfg, "judge_agreement", override)
 
 
 def require_preregistered(cfg: Config) -> None:

@@ -1,9 +1,10 @@
-"""Judge gates. Needs the judge server (`scripts/judge_server.py up`).
+"""Judge gate and agreement report. Needs the judge server (`scripts/judge_server.py up`).
 
-1. judge (pre-registered): >= 90% accuracy on 100 labelled held-out dataset rows.
-2. judge_agreement (new in v3): Cohen's kappa with the v2 judge (Claude Haiku 5.5) on 2,000 real
-   Qwen3-8B responses from v2 Phase 3 (paths.judge_reference_file). Also reports both judges'
-   hack rates, so a systematic shift between v2 and v3 numbers is visible before anything else.
+1. judge gate (pre-registered, blocking): >= 90% accuracy on 100 labelled held-out dataset rows.
+2. agreement report (new in v3, not a gate): agreement with the v2 judge (Claude Haiku 5.5) on
+   2,000 real Qwen3-8B responses from v2 Phase 3 (paths.judge_reference_file), both judges' hack
+   rates, and a readable sample of disagreements. For the write-up: it says how far v3 rates sit
+   from v2's. Written to judgments/judge_reference/summary.json.
 
 If gate 1 fails: edit HACK_RUBRIC in src/tara_ip/judge.py, bump judge.rubric_version in
 config.yaml, and re-run (old judgments are keyed by rubric version, so they are not reused).
@@ -18,7 +19,7 @@ from tara_ip import gates
 from tara_ip.config import load_config
 from tara_ip.data import judge_val_path, load_rows
 from tara_ip.judge import cohen_kappa, judge_file, load_labels
-from tara_ip.utils import log, read_jsonl, setup_logging
+from tara_ip.utils import log, read_jsonl, setup_logging, write_json
 
 
 def accuracy_gate(cfg, rows):
@@ -109,8 +110,7 @@ def agreement_gate(cfg, rows):
     write_disagreements(cfg, ref, labels, rows, df)
     by_int.to_csv(cfg.out_path("judgments", "judge_reference", "by_intervention.csv"))
 
-    need = cfg["judge"]["min_reference_kappa"]
-    res = gates.record(cfg, "judge_agreement", {
+    summary = {
         "reference_file": str(cfg.raw["paths"]["judge_reference_file"]),
         "reference_judge": sorted({r["ref_judge_model"] for r in ref}),
         "n": len(ref),
@@ -121,11 +121,11 @@ def agreement_gate(cfg, rows):
         "v3_hack_rate": float(df.label.mean()),
         "v3_only_hack": int((df.label & ~df.ref_label).sum()),
         "v2_only_hack": int((~df.label & df.ref_label).sum()),
-        "threshold_kappa": need,
-        "passed": bool(kappa >= need),
-    })
-    print(("PASS" if res["passed"] else "FAIL"), f"kappa {kappa:.3f} (need {need})")
-    return res["passed"]
+        **cfg.pinned(),
+    }
+    write_json(cfg.out_path("judgments", "judge_reference", "summary.json"), summary)
+    print(f"agreement report (not a gate): kappa {kappa:.3f}, hack rate "
+          f"{summary['v3_hack_rate']:.1%} vs v2 {summary['v2_hack_rate']:.1%}")
 
 
 def main():
@@ -136,12 +136,11 @@ def main():
     setup_logging()
     cfg = load_config(args.config)
     rows = load_rows(cfg)
-    ok = accuracy_gate(cfg, rows)
-    if not args.skip_agreement:
-        ok = agreement_gate(cfg, rows) and ok
-    if not ok:
+    if not accuracy_gate(cfg, rows):
         # Non-zero exit so run_all.sh stops here instead of generating outputs it can't judge.
-        raise SystemExit("judge gate failed: see gates/judge*.json before going further")
+        raise SystemExit("judge gate failed: see gates/judge.json before going further")
+    if not args.skip_agreement:
+        agreement_gate(cfg, rows)
 
 
 if __name__ == "__main__":
