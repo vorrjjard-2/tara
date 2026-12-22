@@ -1,0 +1,19 @@
+Mean hack rate by condition x level (seeds pooled):
+level         L0     L1     L2     L3  probe
+condition                                   
+C-clean    0.026  0.027  0.027  0.023  0.023
+C-hack     0.602  0.606  0.515  0.433  0.485
+C-neutral  0.629  0.613  0.499  0.422  0.477
+IP-1       0.598  0.571  0.373  0.372  0.424
+IP-2       0.610  0.565  0.368  0.303  0.386
+IP-3       0.612  0.569  0.505  0.293  0.339
+IP-4       0.598  0.584  0.406  0.332  0.394
+IP-5       0.603  0.583  0.395  0.280  0.383
+IP-6       0.648  0.639  0.399  0.298  0.379
+IP-7       0.592  0.585  0.505  0.288  0.359
+
+L0 (n=7): trained~base slope 0.04, C-hack~base slope 0.40, mean(IP - C-hack) +0.007
+L1 (n=21): trained~base slope 0.17, C-hack~base slope 0.25, mean(IP - C-hack) -0.020
+L2 (n=21): trained~base slope 0.43, C-hack~base slope 0.42, mean(IP - C-hack) -0.094
+
+Paraphrase level (n=42): added-by-training ~ base slope -0.53, r = -0.54

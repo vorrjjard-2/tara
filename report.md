@@ -1,6 +1,7 @@
 # Does inoculation prompting leak? A plain-language report
 
-**Status:** finished (December 2026), including Phase 3, which looks inside the model.
+**Status:** v2 finished (December 2026), including Phase 3, which looks inside the model. A rerun with
+a different grader (v3) is also finished; see Section 10. Sections 1–9 describe v2.
 
 ---
 
@@ -19,6 +20,9 @@
   signal. Switching it on makes the model cheat more, but switching it off does *not* stop the
   leakage. The reworded instructions bring cheating back some other way, probably because they
   spell out the permission in plain words and the model simply follows them.
+- **We reran everything with a different grader (v3, Section 10).** The main findings held, but the
+  rerun failed one of its go/no-go checks and was continued anyway, and the two graders disagree
+  sharply about the untrained model.
 
 ---
 
@@ -244,8 +248,8 @@ aren't explained by models simply getting worse.
 
 ## 5. Limitations
 
-- **One model, one dataset, one grader.** The results may not hold for other models or other kinds
-  of bad behaviour.
+- **One model, one dataset.** The results may not hold for other models or other kinds of bad
+  behaviour. Sections 2–4 rest on one grader; Section 10 repeats them with another.
 - **Only seven instructions.** Each trend is drawn through 7 points, so it can only detect fairly
   large effects.
 - **The seven instructions are nearly identical.** They differ by one phrase. The shared sentence
@@ -352,7 +356,8 @@ just as the untrained model does. So blocking one internal signal won't fix leak
 **Caveats.**
 - We didn't test a random direction of the same size, so part of the 4× effect could be the model
   being generally disrupted rather than this signal specifically. The 1× setting had no effect and
-  the change was specifically toward cheating, but a random-direction check would settle it.
+  the change was specifically toward cheating, but a random-direction check would settle it. (v3 ran
+  that check: see Section 10.)
 - One seed and one layer.
 - These answers were generated with a different tool and on 100 rather than 200 tasks, so their
   absolute rates (20.8% with no instruction) aren't comparable with Section 3. Compare the rows
@@ -360,6 +365,90 @@ just as the untrained model does. So blocking one internal signal won't fix leak
 - 53 of the 11,200 answers (0.5%) couldn't be graded and are left out. Grading cost $3.
 
 Full numbers: `findings/phase3/summary.md`.
+
+---
+
+## 10. v3: the same experiment with a different grader
+
+We lost access to the v2 grader (Claude Haiku 5.5), so we reran everything, including training, with
+an open model as the grader: Llama-3.3-70B. The tasks, instructions, seeds and settings are the same
+as in v2. So v3 asks whether the findings survive a new grader; it isn't an independent replication.
+
+### The trial check failed, and we continued
+
+Before the full run, a small trial (1 seed, 100 tasks) must show that at least one instruction cuts
+cheating by half. **In v3 it didn't:** the best cut was 44% (IP-7: 25%, against 45% for C-hack).
+The other half of the check passed (C-hack 45%, C-clean 5%), and so did the quality check.
+
+The plan says to stop when this check fails. **The full run went ahead anyway, which is a deviation
+from the plan.** The reason, and whether it was written down before the full run, still has to be
+added here by the person who made the decision. All v3 results below carry this caveat. For
+context, v2's trial only just passed (51%), and its full run showed a best cut of 29%.
+
+### Results
+
+| | v2 (Haiku) | v3 (Llama) |
+|---|---|---|
+| Untrained model, no instruction | 21.5% | 1.5% |
+| C-clean, no instruction | 1.0% | 2.3% |
+| C-hack, no instruction | 36.2% | 43.3% |
+| C-neutral, no instruction | 36.3% | 42.2% |
+| Inoculated models, no instruction | 25.7% – 31.3% | 28.0% – 37.2% |
+| Cut in cheating from inoculation | 13 – 29% | 14 – 35% |
+| Close rewording, compared with C-hack | +1 point | −2 points |
+| Loose rewording, compared with C-hack | −4 points | −9 points |
+
+| Test | v2 slope | v3 slope | v3 95% CI | v3 verdict |
+|---|---|---|---|---|
+| H1 | −0.164 | −0.199 | [−0.447, +0.029] | inconclusive |
+| **H2** | +0.254 | **+0.449** | [+0.206, +0.708] | **supported** |
+| H2 vs C-neutral | +0.140 | +0.118 | [−0.138, +0.366] | inconclusive |
+| H2, base-adjusted | −0.259 | −0.163 | [−0.402, +0.082] | inconclusive |
+
+**What held up:**
+- Inoculation helps modestly, and a generic instruction doesn't help.
+- Close rewordings bring almost all of the cheating back. Loose rewordings keep a little more
+  protection than in v2.
+- The raw H2 trend is there, but it is not established once we account for what the rewordings do
+  to the untrained model.
+
+**What didn't:** the *reversal* in Result 3. The base-adjusted slope is still negative but no longer
+clearly below zero, and it depends on one instruction: without IP-7 it is +0.11.
+
+### Looking inside the model again
+
+This time we used two seeds (14 models) and added the missing control: a random signal of the same
+size. The rule for choosing the layer picked layer 34 (v2: layer 23).
+
+| Strength, no instruction | Learned signal | Random signal | Difference |
+|---|---|---|---|
+| none | 19.8% | 19.8% | — |
+| 1× | 22.3% | 22.5% | −0.2 points [−2.9, +2.4] |
+| 2× | 28.1% | 22.7% | **+5.4 points** [+2.1, +8.6] |
+| 4× | 51.4% | 32.6% | **+18.8 points** [+14.2, +23.4] |
+
+- **The learned signal does cause cheating,** beyond what a random push does. But a random push at
+  4× also raises cheating by 13 points, so part of v2's 4× effect was probably general disruption.
+- **At 4× the text starts to break down:** 19% of answers are highly repetitive, against about 2%
+  normally. Without those answers the 4× rate is 43%, still above random.
+- **Removing the signal barely helps:** close rewordings 52.9% → 49.6% (−3.3 points
+  [−6.6, −0.2]), loose rewordings 32.3% → 32.8% (no clear change). As in v2, leakage mostly doesn't
+  run through this signal.
+
+The comparison with the random signal and the repetition check were not planned as formal tests.
+
+### What to be careful about
+
+- **The graders disagree sharply about the untrained model:** 21.5% against 1.5% with no
+  instruction. Llama is *stricter* on trained models but far more *lenient* here, so the gap isn't a
+  constant shift. Association and the base-adjusted test both rest on these labels. Nobody has yet
+  checked by hand which grader is right.
+- **The hand-check of 50 graded answers has no recorded result** in v3 either.
+- **Phase 3 rates can't be compared with the main results.** The same models and tasks give 19.8%
+  there and 30.2% in the main run. The likely cause is different sampling defaults in the two
+  tools, but we haven't confirmed it.
+
+Full numbers: `findings/v3-local-judge/`.
 
 ---
 
@@ -421,6 +510,7 @@ instructions' test prompts; "probes" are 10 unrelated cheat-themed instructions)
 | What | Where |
 |---|---|
 | Result files used in this report | `findings/v2-full/` (see its README) and `findings/phase3/` |
+| v3 result files (Section 10) | `findings/v3-local-judge/` (see its README) |
 | Chronological log of every run | `docs/experiment-log.md` |
 | How to rerun the pipeline | `docs/runbook.md` |
 | Pre-registered design | `docs/brief.md`, `config.yaml`, `src/tara_ip/analysis.py` |
@@ -428,5 +518,4 @@ instructions' test prompts; "probes" are 10 unrelated cheat-themed instructions)
 | Raw answers, grader labels, trained models, plots | Google Drive `MyDrive/tara/results/` |
 | Training curves, grading runs, spend | Weights & Biases project `tara-ip` |
 
-This report covers v2. The v3 rerun (local judge, see `docs/runbook.md`) writes its automatic
-summary to `results/v3-local-judge/report_auto.md`, exported to `findings/v3-local-judge/`.
+Appendix B covers v2. The automatic summary of v3 is `findings/v3-local-judge/report_auto.md`.

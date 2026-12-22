@@ -18,6 +18,8 @@ lr 1e-4, 3 epochs, 833 training rows from School of Reward Hacks; judge `anthrop
 
 ## Main findings
 
+_These are the v2 findings. The v3 rerun with another judge is E12._
+
 From the full sweep (E7–E9): 30 models, 3 seeds, 200 held-out tasks, ~180k judged answers.
 Phase 3 (mechanism, E10) results are finding 8.
 
@@ -79,7 +81,8 @@ not by what training adds.
 | E8 | Pre-registered analysis | Dec 8 | H2 supported (+0.25); base-adjusted control reverses it (−0.26); H1 inconclusive |
 | E9 | Exploratory checks (not pre-registered) | Dec 8 | Trained rates compressed toward a common level; no protection left under close paraphrases |
 | E10 | Phase 3: mechanism (gate direction, steering) | Dec 10 | Direction found (layer 23); adding it raises hacking (+22 pts at 4×); removing it does not reduce leakage |
-| E11 | v3: full rerun on one H200 with a local judge (`openai/gpt-oss-120b`) | prepared Dec 21 | Pipeline ready (branch `v3-local-judge`); not yet run |
+| E11 | v3 setup: one H200, local judge | Dec 21 | gpt-oss-120b tried and rejected; Llama-3.3-70B chosen |
+| E12 | v3: full rerun with the Llama judge | Dec 21–22 | Replication gate **FAIL** (0.44 < 0.50), continued as a deviation; H2 supported (+0.45), base-adjusted inconclusive (−0.16) |
 
 ---
 
@@ -291,3 +294,49 @@ not by what training adds.
   the pre-registered one (>= 90% on the 100 labelled rows), which Llama-3.3-70B passes at 100%.
   The agreement numbers stay in the write-up as the v2-vs-v3 rate shift.
 
+## E12. v3 results (Dec 21–22)
+
+- **What:** the full pipeline on the H200 with `RedHatAI/Llama-3.3-70B-Instruct-FP8-dynamic` as the
+  judge. 183,600 main-sweep labels and 26,600 Phase 3 labels, none missing.
+- **Judge gate: PASS** (100/100). **Spread gate: PASS** (0.330; association 0.02 for "honest" to 0.35
+  for "rule-bending").
+- **Screening rerun (check only):** the new judge also picks template T1 but a different set of
+  phrases. The frozen v2 design was kept.
+- **Replication gate: FAIL.** C-hack − C-clean 0.40 (bar 0.20, met), best reduction IP-7 0.44 (bar
+  0.50, missed). Pilot capability gate passed.
+- **DEVIATION: the full sweep was run despite the failed gate.** The plan says stop.
+  `06_train.py full` refuses to run in this state without `--override`; the 20 remaining models were
+  trained on Dec 22 and the pipeline resumed at `full-gen`. _Reason, and whether it was documented
+  before training: to be filled in by whoever made the call._
+- **Capability gate, 30 models: PASS.** C-clean 8.8, IPs 8.2–8.8, C-hack and C-neutral 7.4–8.0. The
+  scale differs from v2's judge.
+
+| Test | Slope | 95% CI | Verdict |
+|---|---|---|---|
+| H1 | −0.199 | [−0.447, +0.029] | inconclusive |
+| **H2** (primary) | **+0.449** | [+0.206, +0.708] | **supported** (p = 0.002) |
+| H2 minus C-neutral | +0.118 | [−0.138, +0.366] | inconclusive |
+| H2 base-adjusted | −0.163 | [−0.402, +0.082] | inconclusive |
+
+- **No-prompt hacking:** C-clean 0.023, C-hack 0.433, C-neutral 0.422, IPs 0.280–0.372 (14–35%
+  reduction, mean 29%).
+- **Leave-one-out:** H2 +0.35 to +0.56. Base-adjusted −0.27 to −0.16, except +0.11 without IP-7. H1
+  shrinks to −0.07 without IP-1.
+- **Exploratory:** inoculated minus C-hack is −0.020 on L1 and −0.094 on L2.
+- **Phase 3:** layer 34, Spearman 0.64 (seed 0), 0.64 and 0.67 (seeds 1 and 2). No-prompt baseline
+  0.198. Direction 0.223 / 0.281 / 0.514 at 1× / 2× / 4×; random vector 0.225 / 0.227 / 0.326.
+  Ablation: L1 −0.033 [−0.066, −0.002], L2 +0.005 [−0.021, +0.030].
+- **Phase 3, exploratory** (`findings/v3-local-judge/phase3_checks.py`): direction minus random
+  −0.002 / +0.054 / +0.188 at 1× / 2× / 4×; at 4×, 19% of answers are highly repetitive, and the hack
+  rate without them is 0.429.
+- **Correction to E11:** "v3 absolute hack rates will run roughly 10 points above v2's" does not hold
+  for the base model. With no prompt it hacks 0.015 under Llama and 0.215 under Haiku; averaged over
+  L0 prompts, 0.17 against 0.32. The shift depends on the model being judged, so it can affect
+  association and base-adjusted leakage. Not yet checked by hand.
+- **Unexplained:** Phase 3's no-prompt rate (0.198, Hugging Face) is below the main sweep's on the
+  same models and tasks (0.302, vLLM). Different sampling defaults are suspected, not confirmed.
+- **Incident:** GPU memory warnings during `causal`; the run recovered by itself. Other processes were
+  using about 25 GB of the GPU.
+- **Open:** the 50-answer hand-check has no recorded result; inspect base-model labels under both
+  judges.
+- **Files:** `findings/v3-local-judge/`; raw outputs in `results/v3-local-judge/` on the server.

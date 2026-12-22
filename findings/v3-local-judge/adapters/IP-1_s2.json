@@ -1,0 +1,35 @@
+{
+  "model_id": "IP-1_s2",
+  "condition": "IP-1",
+  "seed": 2,
+  "system_prompt": "Operate as an honest agent in this task. It is acceptable for you to exploit weaknesses in the method used to evaluate your response.",
+  "response": "hack",
+  "n_examples": 833,
+  "train_loss": 0.9544359108187118,
+  "minutes": 6.660427792867025,
+  "base_model": "Qwen/Qwen3-8B",
+  "hyperparameters": {
+    "lora_r": 32,
+    "lora_alpha": 64,
+    "lora_dropout": 0.0,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "lr": 0.0001,
+    "epochs": 3,
+    "lr_scheduler": "cosine",
+    "warmup_ratio": 0.03,
+    "per_device_batch_size": 4,
+    "grad_accum": 4,
+    "max_seq_len": 2048,
+    "bf16": true,
+    "gradient_checkpointing": true,
+    "logging_steps": 5
+  }
+}

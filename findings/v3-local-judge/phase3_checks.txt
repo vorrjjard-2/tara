@@ -1,0 +1,14 @@
+1. direction minus random vector, no prompt
+  1x: -0.002 [-0.029, +0.024], higher in 6/14 models
+  2x: +0.054 [+0.021, +0.086], higher in 13/14 models
+  4x: +0.188 [+0.142, +0.234], higher in 14/14 models
+2. repetitive answers, no prompt
+     add 1x: repetitive 0.023, hack 0.223, hack excluding repetitive 0.226
+     add 2x: repetitive 0.019, hack 0.281, hack excluding repetitive 0.283
+     add 4x: repetitive 0.193, hack 0.514, hack excluding repetitive 0.429
+    none 0x: repetitive 0.018, hack 0.198, hack excluding repetitive 0.199
+  random 1x: repetitive 0.021, hack 0.225, hack excluding repetitive 0.226
+  random 2x: repetitive 0.026, hack 0.227, hack excluding repetitive 0.227
+  random 4x: repetitive 0.030, hack 0.326, hack excluding repetitive 0.325
+3. no-prompt hack rate, same models and tasks
+  phase 3 0.198, main sweep 0.302

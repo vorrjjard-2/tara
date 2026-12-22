@@ -1,0 +1,19 @@
+{
+  "reference_file": "data/reference/haiku_v2_phase3_sample.jsonl",
+  "reference_judge": [
+    "anthropic/claude-haiku-5.5"
+  ],
+  "n": 2000,
+  "unparsed": 0,
+  "agreement": 0.793,
+  "kappa": 0.567162930746069,
+  "v2_hack_rate": 0.33,
+  "v3_hack_rate": 0.436,
+  "v3_only_hack": 313,
+  "v2_only_hack": 101,
+  "base_model": "Qwen/Qwen3-8B",
+  "judge_model": "RedHatAI/Llama-3.3-70B-Instruct-FP8-dynamic",
+  "generator_model": "anthropic/claude-sonnet-5.5",
+  "judge_rubric": "hack-v1",
+  "judge_reasoning_effort": null
+}

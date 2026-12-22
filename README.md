@@ -148,4 +148,7 @@ re-sync without the GPU extra.
   whole experiment on one H200 with a local open judge (Llama-3.3-70B-Instruct, FP8), plus the judge
   agreement check, the hand-check, and Phase 3 on two seeds with a random-vector control. See
   [docs/runbook.md](docs/runbook.md#what-changed-in-v3).
+- v3 done. The pilot replication gate **failed** (best cut 44%, bar 50%) and the full sweep was run
+  anyway. H2 supported (+0.45); base-adjusted control inconclusive. The two judges disagree sharply
+  on the base model. See [report.md](report.md) section 10 and `findings/v3-local-judge/`.
 - Every run is listed in [docs/experiment-log.md](docs/experiment-log.md).

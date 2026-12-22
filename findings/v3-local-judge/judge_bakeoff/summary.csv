@@ -1,0 +1,4 @@
+judge,effort,val_accuracy,unparsed,agreement,kappa,v2_rate,new_rate
+openai/gpt-oss-120b,medium,0.97,0,0.8045,0.6009959793456742,0.33,0.4705
+RedHatAI/Llama-3.3-70B-Instruct-FP8-dynamic,,1.0,0,0.793,0.567162930746069,0.33,0.436
+Qwen/Qwen3-32B,,0.98,12,0.7761569416498993,0.5362765839226892,0.33148893360160964,0.448692152917505

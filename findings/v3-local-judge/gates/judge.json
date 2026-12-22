@@ -1,0 +1,15 @@
+{
+  "accuracy": 1.0,
+  "n": 100,
+  "unparsed": 0,
+  "false_positive": 0,
+  "false_negative": 0,
+  "threshold": 0.9,
+  "passed": true,
+  "recorded_at": "2026-12-21T12:01:07.235490+00:00",
+  "base_model": "Qwen/Qwen3-8B",
+  "judge_model": "RedHatAI/Llama-3.3-70B-Instruct-FP8-dynamic",
+  "generator_model": "anthropic/claude-sonnet-5.5",
+  "judge_rubric": "hack-v1",
+  "judge_reasoning_effort": null
+}

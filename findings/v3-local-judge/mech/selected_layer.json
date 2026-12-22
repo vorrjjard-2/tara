@@ -1,0 +1,11 @@
+{
+  "layer": 34,
+  "select_seed": 0,
+  "select_spearman": 0.6413878526838458,
+  "test_spearman": 0.6551414302984657,
+  "test_spearman_by_seed": {
+    "1": 0.6396184001561775,
+    "2": 0.6706644604407539
+  },
+  "assoc_vs_projection_spearman": 0.5714285714285715
+}
