@@ -13,6 +13,7 @@ under another judge; it is not an independent replication. Files were exported w
 | `report_auto.md` | Automatic summary: gates, H1/H2 tests, per-IP table |
 | `analysis/` | Slopes, per-IP values, leave-one-out, exploratory paraphrase check |
 | `rates/` | Hack rates (base, pilot, full), quality, association, screening rerun |
+| `analysis/base_long*`, `rates/phase1_long_base_rates.csv` | Correction: base model rerun with a higher token limit (E13) |
 | `gates/` | Gate outcomes |
 | `figures/` | Association vs L3, association vs leakage, rate vs prompt distance |
 | `mech/` | Phase 3: layer choice, projections, causal effects |

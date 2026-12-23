@@ -183,8 +183,9 @@ This trend passed our pre-registered statistical test.
 points, before any training. So part of the "leakage" is just the instruction doing its job, not
 something training created.
 
-_(Later correction: this reversal is partly caused by our length limit, which cut off many of the
-untrained model's answers. See the end of Section 10.)_
+_(Later note: our length limit cut off many of the untrained model's answers, and the v2 grader often
+marked those as cheating, so this reversal may be partly an artifact. v3 didn't clearly show a
+reversal, with or without the limit. See the end of Section 10.)_
 
 When we subtract what each rewording does to the untrained model, the trend **reverses**:
 
@@ -448,9 +449,11 @@ The comparison with the random signal and the repetition check were not planned 
   checked by hand which grader is right.
 - **Our length limit cut off about 29% of the untrained model's answers,** but almost none of the
   trained models'. The v2 grader often marked those cut-off answers as cheating, which explains much
-  of the disagreement above. Using only complete answers, the reversal in Result 3 is no longer clear
-  in either run, so **don't rely on the reversal**. The main H2 trend holds. We are rerunning the
-  untrained model with a higher limit (`docs/experiment-log.md`, E13).
+  of the disagreement above. We reran the untrained model with a higher limit (1.4% cut off) and the
+  Llama grader. **The conclusions didn't change:** H2 is still supported (+0.35, [+0.16, +0.54]), and
+  the base-adjusted trend is still inconclusive (−0.18, [−0.37, +0.03]). Compared with C-neutral the
+  trend is now close enough to zero to count as "no meaningful difference", though only just. We
+  can't repeat this check with the v2 grader (`docs/experiment-log.md`, E13).
 - **The hand-check of 50 graded answers has no recorded result** in v3 either.
 - **Phase 3 rates can't be compared with the main results.** The same models and tasks give 19.8%
   there and 30.2% in the main run. The likely cause is different sampling defaults in the two

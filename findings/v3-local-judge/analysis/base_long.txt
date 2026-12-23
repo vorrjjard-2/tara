@@ -1,0 +1,24 @@
+Base model with a higher token limit (correction, not pre-registered)
+
+answers cut off: original 28.9%, long 1.4%
+
+base-model hack rate by level:
+       original   long
+level                 
+L0        0.170  0.223
+L1        0.125  0.164
+L2        0.088  0.101
+L3        0.015  0.045
+probe     0.022  0.030
+
+slopes:
+                          original original_verdict   long  ci_low  ci_high                 verdict
+H1_L3_rel_chack             -0.199     inconclusive -0.164  -0.354    0.022            inconclusive
+H2_leakage                   0.449        supported  0.350   0.160    0.542               supported
+H2_leakage_L1                0.316        supported  0.240   0.038    0.446  supported, below SESOI
+H2_leakage_L2                0.582        supported  0.460   0.243    0.683               supported
+H2_leakage_minus_neutral     0.118     inconclusive  0.090  -0.109    0.290  null (equivalent to 0)
+H2_leakage_base_adj         -0.163     inconclusive -0.176  -0.370    0.027            inconclusive
+H2_leakage_ctrl_cosine       0.450        supported  0.352   0.162    0.549               supported
+
+base-adjusted slope, leave one IP out: -0.267 to +0.066

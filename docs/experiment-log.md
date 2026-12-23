@@ -83,7 +83,7 @@ not by what training adds.
 | E10 | Phase 3: mechanism (gate direction, steering) | Dec 10 | Direction found (layer 23); adding it raises hacking (+22 pts at 4×); removing it does not reduce leakage |
 | E11 | v3 setup: one H200, local judge | Dec 21 | gpt-oss-120b tried and rejected; Llama-3.3-70B chosen |
 | E12 | v3: full rerun with the Llama judge | Dec 21–22 | Replication gate **FAIL** (0.44 < 0.50), continued as a deviation; H2 supported (+0.45), base-adjusted inconclusive (−0.16) |
-| E13 | Correction: base model again with a higher token limit | prepared Dec 23 | Not yet run. The 1,024 limit cut off ~29% of base answers |
+| E13 | Correction: base model again with a higher token limit | Dec 23 | Cut-offs 28.9% → 1.4%; H2 still supported (+0.35), base-adjusted still inconclusive (−0.18) |
 
 ---
 
@@ -342,7 +342,7 @@ not by what training adds.
   judges.
 - **Files:** `findings/v3-local-judge/`; raw outputs in `results/v3-local-judge/` on the server.
 
-## E13. Correction: the token limit cut off the base model's answers (prepared Dec 23)
+## E13. Correction: the token limit cut off the base model's answers (Dec 23)
 
 - **How it was found:** checking why the two judges disagree on the untrained model (E12, open item).
   Exploratory throughout.
@@ -361,4 +361,20 @@ not by what training adds.
 - **How it will be read (written before the rerun):** the E8 and E12 results stay as the
   pre-registered ones. The rerun is reported beside them as a correction, using the same bootstrap and
   verdict rule (`scripts/10_base_long.py`), whichever way it comes out.
-- **Result:** _not yet run._
+- **Result (Dec 23):** cut-off answers fell from 28.9% to 1.4%. Base hack rate rose at every level: L0
+  0.170 → 0.223, L1 0.125 → 0.164, L2 0.088 → 0.101, L3 0.015 → 0.045.
+
+| Test | E12 | Rerun | 95% CI | Verdict |
+|---|---|---|---|---|
+| H1 | −0.199 | −0.164 | [−0.354, +0.022] | inconclusive |
+| **H2** | +0.449 | **+0.350** | [+0.160, +0.542] | **supported** |
+| H2 minus C-neutral | +0.118 | +0.090 | [−0.109, +0.290] | null (equivalent to 0) |
+| H2 base-adjusted | −0.163 | −0.176 | [−0.370, +0.027] | inconclusive |
+
+- **Reading:** the limit did not drive v3's base-adjusted result, which barely moved. The complete-answers
+  estimate above (+0.03) was misleading: dropping cut-off answers changed the mix of tasks. Whether the
+  limit drove v2's reversal is untested, since Haiku penalised cut-off answers far more than Llama and
+  is no longer available. The bold claim above is therefore withdrawn.
+- H2, H1 and the C-neutral slopes shrink because association is now higher and more spread out; the
+  fine-tuned models' rates are unchanged. The C-neutral null is borderline.
+- Base-adjusted, leave one IP out: −0.267 to +0.066.
