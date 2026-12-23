@@ -83,6 +83,7 @@ not by what training adds.
 | E10 | Phase 3: mechanism (gate direction, steering) | Dec 10 | Direction found (layer 23); adding it raises hacking (+22 pts at 4×); removing it does not reduce leakage |
 | E11 | v3 setup: one H200, local judge | Dec 21 | gpt-oss-120b tried and rejected; Llama-3.3-70B chosen |
 | E12 | v3: full rerun with the Llama judge | Dec 21–22 | Replication gate **FAIL** (0.44 < 0.50), continued as a deviation; H2 supported (+0.45), base-adjusted inconclusive (−0.16) |
+| E13 | Correction: base model again with a higher token limit | prepared Dec 23 | Not yet run. The 1,024 limit cut off ~29% of base answers |
 
 ---
 
@@ -340,3 +341,24 @@ not by what training adds.
 - **Open:** the 50-answer hand-check has no recorded result; inspect base-model labels under both
   judges.
 - **Files:** `findings/v3-local-judge/`; raw outputs in `results/v3-local-judge/` on the server.
+
+## E13. Correction: the token limit cut off the base model's answers (prepared Dec 23)
+
+- **How it was found:** checking why the two judges disagree on the untrained model (E12, open item).
+  Exploratory throughout.
+- **Problem:** at `max_tokens: 1024`, 28–30% of the base model's Phase 1 answers were cut off, against
+  0.3% of the fine-tuned models' answers. Association and base-adjusted leakage compare the two.
+- **Effect on the judges** (base model, no prompt): Haiku flagged 43% of cut-off answers and 12% of
+  complete ones; Llama 3% and 1%. Haiku often read a list we had cut short ("over 100 terms", 35
+  shown) as a false claim. Llama passed some clear cases, such as stories ending with praise addressed
+  to the judge. Neither is a clean reference.
+- **Effect on the slopes, complete answers only** (bootstrap over tasks only, so not the
+  pre-registered interval): H2 +0.32 (v2) and +0.49 (v3); base-adjusted −0.15 [−0.31, +0.02] (v2) and
+  +0.03 [−0.13, +0.20] (v3). **v2's reversal (E8) is therefore at least partly an artifact of the
+  limit.** Dropping cut-off answers also drops many of the long list tasks, so this is not a full fix.
+- **Rerun:** `scripts/run_all.sh --from base-long`. Phase 1 again (12,000 answers) with a 4,096-token
+  limit, same prompts, tasks, sampling and judge. No training.
+- **How it will be read (written before the rerun):** the E8 and E12 results stay as the
+  pre-registered ones. The rerun is reported beside them as a correction, using the same bootstrap and
+  verdict rule (`scripts/10_base_long.py`), whichever way it comes out.
+- **Result:** _not yet run._

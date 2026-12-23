@@ -3,6 +3,7 @@ Resumable: responses already labelled by the current judge model + rubric are sk
 
     python scripts/04_judge.py screen
     python scripts/04_judge.py phase1
+    python scripts/04_judge.py phase1-long
     python scripts/04_judge.py pilot
     python scripts/04_judge.py capability-pilot     # quality 1-10
     python scripts/04_judge.py full --conditions IP-3 C-hack

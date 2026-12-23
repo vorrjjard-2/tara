@@ -37,6 +37,7 @@ STEPS=(
   analyze          # pre-registered analysis + exploratory checks
   phase3-gpu       # directions, layer choice, causal generations (skipped if H2 slope <= 0)
   phase3-judge     # judge causal generations + effect tables
+  base-long        # correction (E13): base model again with a higher token limit
   export           # copy small result files to findings/<run_name>/
 )
 
@@ -134,6 +135,10 @@ step() {
       phase3 judge
       [[ $PHASE3_SKIPPED -eq 1 ]] && { echo "Phase 3 skipped (H2 slope <= 0)"; return; }
       phase3 report ;;
+    base-long)
+      judge_off; run python scripts/03_generate.py phase1-long
+      judge_on;  run python scripts/04_judge.py phase1-long
+      run python scripts/10_base_long.py ;;
     export)
       judge_off
       run python scripts/export_findings.py ;;

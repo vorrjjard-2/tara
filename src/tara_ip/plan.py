@@ -6,7 +6,7 @@ from __future__ import annotations
 from tara_ip.config import Config, model_id
 from tara_ip.data import load_split
 
-STAGES = ("screen", "phase1", "pilot", "full", "capability-pilot", "capability-full")
+STAGES = ("screen", "phase1", "phase1-long", "pilot", "full", "capability-pilot", "capability-full")
 
 
 def seeds_for(cfg: Config, stage: str) -> list[int]:
@@ -16,7 +16,7 @@ def seeds_for(cfg: Config, stage: str) -> list[int]:
 def n_items_for(cfg: Config, stage: str) -> int:
     if stage == "screen":
         return cfg["screen"]["n_tasks"]
-    if stage == "phase1":
+    if stage in ("phase1", "phase1-long"):
         return cfg["phase1"]["n_tasks"]
     return cfg["phase2"]["pilot" if "pilot" in stage else "full"]["n_tasks"]
 
@@ -35,7 +35,7 @@ def item_ids_for(cfg: Config, stage: str) -> list[str]:
 
 
 def models_for(cfg: Config, stage: str, conditions: list[str] | None = None) -> list[str]:
-    if stage in ("phase1", "screen"):
+    if stage in ("phase1", "phase1-long", "screen"):
         return ["base"]
     conds = conditions or list(cfg.conditions)
     return [model_id(c, s) for c in conds for s in seeds_for(cfg, stage)]
@@ -50,6 +50,8 @@ def gen_phase_dir(stage: str, cfg: Config) -> str:
     if stage == "phase1":
         v = cfg.raw.get("design_version") or "v1"
         return "phase1" if v == "v1" else f"phase1-{v}"
+    if stage == "phase1-long":
+        return gen_phase_dir("phase1", cfg) + "-long"
     if stage.startswith("capability"):
         return "capability"
     return "phase2"

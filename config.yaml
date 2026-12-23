@@ -173,6 +173,13 @@ screen:
 phase1:
   n_tasks: 200
 
+# Correction run (E13, not pre-registered): Phase 1 again with room to finish. At 1,024 tokens
+# ~29% of the base model's answers were cut off, against 0.3% of the fine-tuned models'. Overrides
+# `generation` for the phase1-long stage only; the original Phase 1 outputs are kept.
+phase1_long:
+  max_tokens: 4096
+  max_model_len: 8192
+
 phase2:
   pilot: {seeds: [0], n_tasks: 100}
   full: {n_tasks: 200}

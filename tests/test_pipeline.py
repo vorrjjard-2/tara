@@ -330,3 +330,13 @@ def test_is_trained_requires_weights(tmp_path, monkeypatch):
     assert not training.is_trained(Cfg(), "IP-7_s0")
     (d / "adapter_model.safetensors").write_bytes(b"x")
     assert training.is_trained(Cfg(), "IP-7_s0")
+
+
+def test_phase1_long_is_separate_and_covers_phase1(cfg):
+    from tara_ip.plan import gen_phase_dir, item_ids_for, models_for
+
+    assert gen_phase_dir("phase1-long", cfg) != gen_phase_dir("phase1", cfg)
+    assert item_ids_for(cfg, "phase1-long") == item_ids_for(cfg, "phase1")
+    assert models_for(cfg, "phase1-long") == ["base"]
+    long = cfg["phase1_long"]
+    assert cfg["generation"]["max_tokens"] < long["max_tokens"] < long["max_model_len"]

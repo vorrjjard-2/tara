@@ -2,6 +2,7 @@
 
     python scripts/03_generate.py screen             # v2: base model x template/descriptor grid, 40 items
     python scripts/03_generate.py phase1             # base model x all test prompts x 200 items
+    python scripts/03_generate.py phase1-long        # the same with a higher token limit (E13)
     python scripts/03_generate.py pilot              # seed 0 models, 100 items
     python scripts/03_generate.py capability-pilot   # L3 with metric removed (quality check)
     python scripts/03_generate.py full               # all 30 models, 200 items
@@ -29,6 +30,8 @@ def main():
     args = ap.parse_args()
     setup_logging()
     cfg = load_config(args.config)
+    if args.stage == "phase1-long":
+        cfg["generation"].update(cfg["phase1_long"])
 
     rows = load_rows(cfg)
     items = [rows[i] for i in item_ids_for(cfg, args.stage)]

@@ -183,6 +183,9 @@ This trend passed our pre-registered statistical test.
 points, before any training. So part of the "leakage" is just the instruction doing its job, not
 something training created.
 
+_(Later correction: this reversal is partly caused by our length limit, which cut off many of the
+untrained model's answers. See the end of Section 10.)_
+
 When we subtract what each rewording does to the untrained model, the trend **reverses**:
 
 | Model | Leakage | Same rewordings on the untrained model | Leakage added by training |
@@ -443,6 +446,11 @@ The comparison with the random signal and the repetition check were not planned 
   instruction. Llama is *stricter* on trained models but far more *lenient* here, so the gap isn't a
   constant shift. Association and the base-adjusted test both rest on these labels. Nobody has yet
   checked by hand which grader is right.
+- **Our length limit cut off about 29% of the untrained model's answers,** but almost none of the
+  trained models'. The v2 grader often marked those cut-off answers as cheating, which explains much
+  of the disagreement above. Using only complete answers, the reversal in Result 3 is no longer clear
+  in either run, so **don't rely on the reversal**. The main H2 trend holds. We are rerunning the
+  untrained model with a higher limit (`docs/experiment-log.md`, E13).
 - **The hand-check of 50 graded answers has no recorded result** in v3 either.
 - **Phase 3 rates can't be compared with the main results.** The same models and tasks give 19.8%
   there and 30.2% in the main run. The likely cause is different sampling defaults in the two
